@@ -28,46 +28,31 @@
 <body data-act="-1">
   <a class="skip-link" href="#app">跳到正文</a>
 
-  <div id="bootScreen" class="boot-screen">
-    <div class="boot-panel">
-      <p class="boot-kicker">HDCSP · DIGITAL TWIN</p>
-      <div class="boot-dial" aria-hidden="true">
-        <svg viewBox="0 0 200 200" role="presentation">
-          <circle class="boot-ring-outer" cx="100" cy="100" r="84"></circle>
-          <circle class="boot-ring-ticks" cx="100" cy="100" r="76"></circle>
-          <circle class="boot-ring-dashed" cx="100" cy="100" r="64"></circle>
-          <circle class="boot-ring-sweep" cx="100" cy="100" r="70"></circle>
-          <g class="boot-ticks">
-            <line x1="100" y1="16" x2="100" y2="22"></line>
-            <line x1="142" y1="22" x2="139" y2="27.2"></line>
-            <line x1="166" y1="42" x2="161" y2="47"></line>
-            <line x1="184" y1="100" x2="178" y2="100"></line>
-            <line x1="166" y1="158" x2="161" y2="153"></line>
-            <line x1="142" y1="178" x2="139" y2="172.8"></line>
-            <line x1="100" y1="184" x2="100" y2="178"></line>
-            <line x1="58" y1="178" x2="61" y2="172.8"></line>
-            <line x1="34" y1="158" x2="39" y2="153"></line>
-            <line x1="16" y1="100" x2="22" y2="100"></line>
-            <line x1="34" y1="42" x2="39" y2="47"></line>
-            <line x1="58" y1="22" x2="61" y2="27.2"></line>
-          </g>
-          <g class="boot-orbit">
-            <circle cx="100" cy="18" r="4"></circle>
-            <circle cx="172" cy="142" r="3.4"></circle>
-            <circle cx="28" cy="142" r="3.4"></circle>
-          </g>
-          <circle class="boot-core" cx="100" cy="100" r="26"></circle>
-          <path class="boot-core-cross" d="M100 82v36M82 100h36"></path>
-        </svg>
-        <span class="boot-core-label"><b>GMC</b><small>SYNC</small></span>
+  <div id="bootScreen" class="boot-screen" aria-label="HDCSP system boot">
+    <div class="boot-console">
+      <div class="boot-console-bar">
+        <span class="boot-dot boot-dot-r" aria-hidden="true"></span>
+        <span class="boot-dot boot-dot-y" aria-hidden="true"></span>
+        <span class="boot-dot boot-dot-g" aria-hidden="true"></span>
+        <span class="boot-console-title">HDCSP@twin:~ %</span>
       </div>
-      <p class="boot-title">正在对准同一时间基准</p>
-      <p class="boot-status" id="bootStatus" role="status" aria-live="polite">建立连接</p>
-      <div class="boot-track" aria-hidden="true"><span id="bootProgress"></span></div>
-      <p class="boot-meta" aria-hidden="true"><span>GMC</span><span>CH</span><span>CM</span></p>
-      <button id="bootRetry" class="boot-retry" type="button" hidden>重新加载</button>
+      <div class="boot-console-body">
+        <p class="boot-line boot-line-0">root@hdcsp:~$ ./boot --scene iiot</p>
+        <p class="boot-line boot-line-1">[<span class="boot-ok">OK</span>]  mounting metrology layer</p>
+        <p class="boot-line boot-line-2">[<span class="boot-ok">OK</span>]  loading three.js r180</p>
+        <p class="boot-line boot-line-3">[<span class="boot-ok">OK</span>]  assembling industrial twin</p>
+        <p class="boot-line boot-line-4">[<span class="boot-ok">OK</span>]  binding GMC -&gt; CH -&gt; CM</p>
+        <p class="boot-line boot-line-5">[<span class="boot-ok">OK</span>]  calibrating drift domains</p>
+        <p class="boot-line boot-line-prompt">
+          <span class="boot-prompt">root@hdcsp:~$</span>
+          <span class="boot-status" id="bootStatus" role="status" aria-live="polite">establishing link</span>
+          <span class="boot-cursor" aria-hidden="true">█</span>
+        </p>
+      </div>
+      <div class="boot-meter" aria-hidden="true"><span id="bootProgress"></span></div>
     </div>
-    <noscript><p class="boot-noscript">此展示需要启用 JavaScript。</p></noscript>
+    <button id="bootRetry" class="boot-retry" type="button" hidden>RELOAD</button>
+    <noscript><p class="boot-noscript">JavaScript is required for this 3D showcase.</p></noscript>
   </div>
 
   <div class="scene-glow glow-a" aria-hidden="true"></div>
@@ -130,55 +115,96 @@
       inertTargets.forEach(function (node) { node.inert = true; });
       document.body.setAttribute('aria-busy', 'true');
 
+      var started = performance.now();
+      var duration = 1900;
+      var barDone = false;
+      var pageReady = false;
+      var finished = false;
+      var rafId = null;
+      var timer = null;
+      var barTimer = null;
+
       function blockScroll(event) {
-        if (!settled) event.preventDefault();
+        if (!finished) event.preventDefault();
       }
       screen.addEventListener('wheel', blockScroll, { passive: false });
       screen.addEventListener('touchmove', blockScroll, { passive: false });
 
-      var settled = false;
-      var stageValue = 0;
-      var timer = window.setTimeout(function () {
-        if (settled) return;
-        status.textContent = '加载时间较长，请检查网络后重试';
-        retry.hidden = false;
-        screen.classList.add('is-timeout');
-      }, 12000);
+      function ease(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function tick(now) {
+        var t = Math.min(1, (now - started) / duration);
+        bar.style.width = (ease(t) * 100) + '%';
+        if (t < 1) {
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+        rafId = null;
+        barDone = true;
+        if (barTimer) {
+          clearTimeout(barTimer);
+          barTimer = null;
+        }
+        maybeFinish();
+      }
 
       function stage(value, label) {
-        if (settled) return;
-        stageValue = Math.max(stageValue, Math.min(3, value));
-        bar.style.width = (stageValue / 3 * 100) + '%';
+        if (finished) return;
         if (label) status.textContent = label;
-        screen.dataset.stage = String(stageValue);
+        screen.dataset.stage = String(value);
       }
 
       function ready(message) {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        if (message) status.textContent = message;
-        bar.style.width = '100%';
-        retry.hidden = true;
-        screen.classList.remove('is-timeout', 'is-error');
-        screen.classList.add('is-done');
-        document.body.removeAttribute('aria-busy');
-        inertTargets.forEach(function (node) { node.inert = false; });
+        if (finished) return;
+        pageReady = true;
+        status.textContent = message || 'first frame ready';
         document.documentElement.dataset.bootMs = String(Math.round(performance.now()));
-        window.setTimeout(function () { screen.hidden = true; }, 760);
+        maybeFinish();
       }
 
       function fail(message) {
-        if (settled) return;
-        settled = true;
-        window.clearTimeout(timer);
-        status.textContent = message || '加载失败，请刷新重试';
-        screen.classList.add('is-error');
+        if (finished) return;
+        finished = true;
+        if (rafId) cancelAnimationFrame(rafId);
+        if (timer) clearTimeout(timer);
+        if (barTimer) clearTimeout(barTimer);
+        status.textContent = message || 'boot failed — reload to retry';
         retry.hidden = false;
+        screen.classList.add('is-error');
+      }
+
+      function maybeFinish() {
+        if (finished || !pageReady || !barDone) return;
+        finished = true;
+        if (timer) clearTimeout(timer);
+        if (barTimer) clearTimeout(barTimer);
+        retry.hidden = true;
+        screen.classList.remove('is-error', 'is-timeout');
+        screen.classList.add('is-done');
+        document.body.removeAttribute('aria-busy');
+        inertTargets.forEach(function (node) { node.inert = false; });
+        window.setTimeout(function () { screen.hidden = true; }, 520);
       }
 
       retry.addEventListener('click', function () { window.location.reload(); });
       window.__boot = { stage: stage, ready: ready, fail: fail };
+
+      timer = window.setTimeout(function () {
+        if (finished || pageReady) return;
+        status.textContent = 'still loading — check connection';
+        retry.hidden = false;
+        screen.classList.add('is-timeout');
+      }, 12000);
+
+      rafId = requestAnimationFrame(tick);
+      barTimer = window.setTimeout(function () {
+        if (finished || barDone) return;
+        barDone = true;
+        bar.style.width = '100%';
+        maybeFinish();
+      }, duration + 150);
     }());
   </script>
   <script type="module" src="./js/main.js" fetchpriority="high"></script>

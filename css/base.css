@@ -318,7 +318,7 @@ body[data-act="state"] .glow-b {
   transform-origin: 0 50%;
 }
 
-/* Boot screen — a metrology dial for the first clock pass. */
+/* Boot console — a terminal handshake before the twin wakes. */
 
 .boot-screen {
   position: fixed;
@@ -326,13 +326,13 @@ body[data-act="state"] .glow-b {
   z-index: 90;
   display: grid;
   place-items: center;
-  padding: 32px;
+  padding: 24px;
   background:
-    radial-gradient(54% 46% at 50% 42%, rgba(217, 164, 91, 0.10), transparent 68%),
-    radial-gradient(46% 38% at 50% 64%, rgba(111, 227, 193, 0.06), transparent 72%),
+    radial-gradient(ellipse 60% 48% at 78% 12%, rgba(217, 164, 91, 0.10), transparent 62%),
+    radial-gradient(ellipse 52% 42% at 14% 88%, rgba(111, 227, 193, 0.06), transparent 60%),
     var(--surface-0);
-  opacity: 1;
-  visibility: visible;
+  overflow: hidden;
+  contain: layout style paint;
   overscroll-behavior: contain;
   touch-action: none;
   transition: opacity 0.65s var(--ease), visibility 0.65s var(--ease);
@@ -347,7 +347,7 @@ body[data-act="state"] .glow-b {
     linear-gradient(var(--line) 1px, transparent 1px),
     linear-gradient(90deg, var(--line) 1px, transparent 1px);
   background-size: 64px 64px;
-  opacity: 0.14;
+  opacity: 0.10;
   -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 72%);
   mask-image: radial-gradient(circle at 50% 50%, #000 0%, transparent 72%);
 }
@@ -357,7 +357,7 @@ body[data-act="state"] .glow-b {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(60% 55% at 50% 50%, transparent 58%, rgba(4, 16, 15, 0.55) 100%);
+  background: radial-gradient(60% 55% at 50% 50%, transparent 55%, rgba(4, 16, 15, 0.60) 100%);
 }
 
 .boot-screen.is-done {
@@ -366,238 +366,162 @@ body[data-act="state"] .glow-b {
   pointer-events: none;
 }
 
-.boot-panel {
+.boot-console {
   position: relative;
   z-index: 1;
-  width: min(460px, calc(100vw - 40px));
+  width: min(560px, 92vw);
+  overflow: hidden;
+  background: rgba(8, 26, 24, 0.94);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow), 0 0 60px rgba(217, 164, 91, 0.08);
+  animation: boot-console-in 0.6s var(--ease) 0.05s both;
+}
+
+.boot-screen.is-done .boot-console {
+  animation: boot-console-out 0.45s var(--ease) forwards;
+}
+
+.boot-console::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(235, 240, 230, 0.025) 3px,
+    rgba(235, 240, 230, 0.025) 4px
+  );
+  opacity: 0.55;
+}
+
+.boot-console::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 24%, rgba(217, 164, 91, 0.06), transparent 70%);
+}
+
+.boot-console-bar {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: rgba(4, 16, 15, 0.72);
+  border-bottom: 1px solid var(--line);
+}
+
+.boot-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.boot-dot-r { background: var(--alert); }
+.boot-dot-y { background: var(--accent); }
+.boot-dot-g { background: var(--data-1); }
+
+.boot-console-title {
+  flex: 1;
+  margin-right: 46px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
   text-align: center;
 }
 
-.boot-kicker {
-  margin: 0 0 24px;
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.28em;
-  line-height: 1.4;
-  text-transform: uppercase;
-}
-
-.boot-dial {
+.boot-console-body {
   position: relative;
-  width: clamp(154px, 24vw, 196px);
-  aspect-ratio: 1;
-  margin: 0 auto 24px;
-}
-
-.boot-dial svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.boot-ring-outer,
-.boot-ring-ticks {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1;
-}
-
-.boot-ring-dashed {
-  fill: none;
-  stroke: rgba(217, 164, 91, 0.5);
-  stroke-width: 1;
-  stroke-dasharray: 2 9;
-  transform-origin: 100px 100px;
-  animation: boot-spin 18s linear infinite;
-}
-
-.boot-ring-sweep {
-  fill: none;
-  stroke: var(--data-1);
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-dasharray: 86 360;
-  transform-origin: 100px 100px;
-  animation: boot-spin 3.4s linear infinite;
-  opacity: 0.9;
-}
-
-.boot-ticks line {
-  stroke: rgba(241, 236, 223, 0.24);
-  stroke-width: 1;
-  stroke-linecap: round;
-}
-
-.boot-orbit {
-  transform-origin: 100px 100px;
-  animation: boot-spin 9s linear infinite;
-}
-
-.boot-orbit circle {
-  fill: var(--accent);
-}
-
-.boot-orbit circle:nth-child(2) {
-  fill: var(--data-1);
-}
-
-.boot-orbit circle:nth-child(3) {
-  fill: var(--ink-1);
-}
-
-.boot-core {
-  fill: rgba(4, 16, 15, 0.94);
-  stroke: var(--line-strong);
-  stroke-width: 1;
-}
-
-.boot-core-cross {
-  stroke: var(--accent);
-  stroke-width: 1;
-  stroke-linecap: round;
-}
-
-.boot-core-label {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  pointer-events: none;
-}
-
-.boot-core-label b {
-  color: var(--ink-1);
-  font-family: var(--font-serif);
-  font-size: 21px;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  line-height: 1;
-}
-
-.boot-core-label small {
-  color: var(--ink-3);
+  z-index: 4;
+  min-height: 196px;
+  padding: 16px 20px 18px;
+  color: var(--ink-2);
   font-family: var(--font-mono);
-  font-size: 7px;
-  font-weight: 400;
-  letter-spacing: 0.2em;
-  line-height: 1.4;
-  text-transform: uppercase;
+  font-size: clamp(11px, 2.2vw, 13px);
+  line-height: 1.8;
 }
 
-.boot-title {
-  margin: 0 0 10px;
-  color: var(--ink-1);
-  font-family: var(--font-serif);
-  font-size: clamp(28px, 4vw, 40px);
-  font-weight: 400;
-  letter-spacing: -0.03em;
-  line-height: 1.06;
+.boot-line {
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.boot-line-0 { color: var(--accent); animation: boot-line-in 0.5s var(--ease) 0.15s both; }
+.boot-line-1 { animation: boot-line-in 0.5s var(--ease) 0.35s both; }
+.boot-line-2 { animation: boot-line-in 0.5s var(--ease) 0.60s both; }
+.boot-line-3 { animation: boot-line-in 0.5s var(--ease) 0.85s both; }
+.boot-line-4 { animation: boot-line-in 0.5s var(--ease) 1.10s both; }
+.boot-line-5 { animation: boot-line-in 0.5s var(--ease) 1.35s both; }
+.boot-line-prompt { animation: boot-line-in 0.3s var(--ease) 1.60s both; }
+
+.boot-ok {
+  color: var(--data-1);
+  font-weight: 600;
+}
+
+.boot-prompt {
+  color: var(--data-1);
 }
 
 .boot-status {
-  min-height: 1.6em;
-  margin: 0;
-  color: var(--ink-3);
-  font-family: var(--font-body);
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0.12em;
-  line-height: 1.6;
-  text-transform: uppercase;
+  color: var(--ink-1);
 }
 
-.boot-track {
+.boot-cursor {
+  margin-left: 6px;
+  color: var(--accent);
+  animation: boot-cursor-blink 1.1s steps(1) 1.65s infinite;
+}
+
+.boot-meter {
   position: relative;
-  width: min(240px, 72%);
-  height: 1px;
-  margin: 20px auto 0;
-  overflow: hidden;
+  z-index: 4;
+  height: 3px;
   background: var(--line);
 }
 
-.boot-track span {
+.boot-meter span {
   display: block;
   width: 0;
   height: 100%;
   background: linear-gradient(90deg, var(--accent), var(--data-1));
-  transition: width 0.7s var(--ease);
-}
-
-.boot-track::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 38%;
-  background: linear-gradient(90deg, transparent, rgba(241, 236, 223, 0.55), transparent);
-  transform: translateX(-120%);
-  animation: boot-scan 2.2s var(--ease) infinite;
-}
-
-.boot-meta {
-  display: flex;
-  justify-content: center;
-  gap: 18px;
-  margin: 14px 0 0;
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.18em;
-  line-height: 1.4;
-  text-transform: uppercase;
-}
-
-.boot-meta span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.boot-meta span::before {
-  content: "";
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.boot-meta span:nth-child(1)::before {
-  background: var(--accent);
-}
-
-.boot-meta span:nth-child(2)::before {
-  background: var(--data-1);
-}
-
-.boot-meta span:nth-child(3)::before {
-  background: var(--ink-1);
+  box-shadow: 0 0 8px rgba(217, 164, 91, 0.45);
 }
 
 .boot-retry {
+  position: absolute;
+  right: clamp(18px, 3vw, 40px);
+  bottom: clamp(18px, 3.4vh, 36px);
+  z-index: 2;
   min-height: 40px;
-  margin-top: 18px;
-  padding: 0 18px;
+  padding: 0 16px;
   border: 1px solid var(--panel-edge);
   border-radius: 999px;
-  background: var(--button-bg);
-  color: var(--ink-1);
+  background: rgba(4, 16, 15, 0.72);
+  color: var(--ink-3);
   font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  line-height: 1;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
 .boot-retry:hover {
-  background: var(--accent-soft);
+  color: var(--accent);
   border-color: var(--accent);
 }
 
@@ -619,53 +543,75 @@ body[data-act="state"] .glow-b {
   white-space: nowrap;
 }
 
-@keyframes boot-spin {
-  to { transform: rotate(360deg); }
+@keyframes boot-console-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+  to { opacity: 1; transform: none; }
 }
 
-@keyframes boot-scan {
-  0% { transform: translateX(-120%); }
-  100% { transform: translateX(320%); }
+@keyframes boot-console-out {
+  to { opacity: 0; transform: translateY(-10px) scale(0.98); }
+}
+
+@keyframes boot-line-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes boot-cursor-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .boot-ring-dashed,
-  .boot-ring-sweep,
-  .boot-orbit,
-  .boot-track::after {
+  .boot-console,
+  .boot-screen.is-done .boot-console,
+  .boot-line,
+  .boot-cursor {
     animation: none;
+    opacity: 1;
+    transform: none;
   }
 
   .boot-screen {
     transition-duration: 0.01ms;
   }
+}
 
-  .boot-track span {
-    transition-duration: 0.01ms;
+@media (max-height: 600px) {
+  .boot-console-body {
+    min-height: 150px;
+    padding: 12px 16px 14px;
+    line-height: 1.6;
   }
 }
 
 @media (max-width: 520px) {
   .boot-screen {
-    padding: 24px;
+    padding: 18px;
   }
 
-  .boot-dial {
-    width: 154px;
-    margin-bottom: 20px;
+  .boot-console {
+    width: 100%;
   }
 
-  .boot-kicker {
-    margin-bottom: 20px;
-    letter-spacing: 0.2em;
+  .boot-console-body {
+    padding: 14px 16px 16px;
+    font-size: 11px;
+    line-height: 1.7;
   }
 
-  .boot-title {
-    font-size: 28px;
+  .boot-console-title {
+    font-size: 10px;
   }
 
-  .boot-meta {
-    gap: 12px;
+  .boot-retry {
+    right: 18px;
+    bottom: 18px;
+  }
+
+  .boot-noscript {
+    bottom: 22px;
+    font-size: 10px;
   }
 }
 

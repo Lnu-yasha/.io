@@ -28,7 +28,7 @@ function getAdapter(id) {
 }
 
 scenarios.forEach((scenario) => validateScenario(scenario));
-window.__boot?.stage(1, '正在启动三维引擎');
+window.__boot?.stage(1, 'loading three.js engine');
 
 const canvas = document.querySelector('#scene');
 const appRoot = document.querySelector('#app');
@@ -221,7 +221,7 @@ async function loadPreview(id) {
     engine.setAct('hero');
     return;
   }
-  window.__boot?.stage(2, '正在构建场景与时钟网络');
+  window.__boot?.stage(2, 'assembling scene');
   engine.loadScenario(definition, adapter, { preview: true });
   engine.setAct('hero');
 }
@@ -255,7 +255,7 @@ function settleBoot() {
     });
   };
   if (!engine.available) {
-    finish('三维引擎不可用，已切换静态视图');
+    finish('webgl unavailable — static view');
     return;
   }
   let frames = 0;
@@ -525,14 +525,14 @@ async function navigate() {
   }
 
   previewRequest += 1;
-  window.__boot?.stage(2, '正在构建场景与时钟网络');
+  window.__boot?.stage(2, 'assembling scene');
   let adapter;
   try {
     adapter = await getAdapter(definition.id);
   } catch (error) {
     if (token === routeToken) {
       announceRoute('场景加载失败，请检查网络后重试');
-      window.__boot?.fail('场景模块加载失败，请检查网络后重试');
+      window.__boot?.fail('scene load failed — retry');
     }
     return;
   }
@@ -585,7 +585,7 @@ skipLink?.addEventListener('click', (event) => {
 function runNavigation() {
   void navigate().catch((error) => {
     console.error(error);
-    window.__boot?.fail('页面加载失败，请刷新重试');
+    window.__boot?.fail('page load failed — retry');
   });
 }
 
