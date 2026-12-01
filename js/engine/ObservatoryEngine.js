@@ -1,0 +1,718 @@
+import * as THREE from '../../vendor/three.module.js';
+import { createEngineLighting } from './assets.js';
+
+const DEFAULT_CAMERA_POSITION = [0, 4.8, 17.6];
+const DEFAULT_CAMERA_LOOK_AT = [0, 1.2, 0];
+const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
+const ASSET_STATES = new Set(['normal', 'degraded', 'malicious', 'isolated']);
+
+export function getQualityForViewport(width) {
+  return Number(width) < 700 ? 'mobile' : 'desktop';
+}
+
+function viewportWidth() {
+  return typeof window === 'undefined' ? 1024 : window.innerWidth;
+}
+
+function createGlowTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Unable to create the shared glow texture');
+  const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.22, 'rgba(255,255,255,0.62)');
+  gradient.addColorStop(0.55, 'rgba(255,255,255,0.18)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/**
+ * @typedef {Object} EngineFrameState
+ * @property {string} actId
+ * @property {number} time
+ */
+
+/**
+ * @typedef {Object} BuildContext
+ * @property {THREE.Scene} scene
+ * @property {THREE.PerspectiveCamera} camera
+ * @property {THREE.WebGLRenderer} renderer
+ * @property {THREE.CanvasTexture} glowTexture
+ * @property {Set<THREE.Texture>} sharedTextures
+ * @property {Map<string, THREE.Object3D>} assetObjects
+ * @property {(id:string, state:'normal'|'degraded'|'malicious'|'isolated')=>void} [setAssetState]
+ * @property {(asset:{id:string, state?:string}|string)=>string|null} [getAssetState]
+ * @property {()=>boolean} [getReducedMotion]
+ * @property {import('../../data/schema.js').ScenarioDefinition} definition
+ */
+
+/**
+ * @typedef {Object} BuiltScene
+ * @property {THREE.Group} root
+ * @property {Map<string, THREE.Object3D>} assetObjects
+ * @property {THREE.Object3D[]} hitTargets
+ * @property {(delta:number, state:EngineFrameState)=>void} update
+ * @property {(actId:string)=>void} setAct
+ * @property {(quality:'mobile'|'desktop')=>void} [setQuality]
+ * @property {(assetId:string|null)=>void} [setSelectedAsset]
+ * @property {()=>void} dispose
+ */
+
+export class ObservatoryEngine {
+  constructor(canvas, options = {}) {
+    if (!canvas) throw new TypeError('ObservatoryEngine requires a canvas');
+    this.canvas = canvas;
+    this.options = options;
+    this.onSelect = options.onSelect;
+    this.onHover = options.onHover;
+    this.disposed = false;
+    this.available = false;
+    this.error = null;
+    this.rafId = null;
+    this.definition = null;
+    this.adapter = null;
+    this.preview = false;
+    this.paused = false;
+    this.missionActive = false;
+    this.selectedAssetId = null;
+    this.hoveredAssetId = null;
+    this.assetStates = new Map();
+    this.quality = getQualityForViewport(viewportWidth());
+    this.dirty = true;
+    this.renderCount = 0;
+    this.frameState = { actId: 'hero', time: 0 };
+    this.autoYaw = 0;
+    this.dragYaw = 0;
+    this.dragTarget = 0;
+    this.dragging = false;
+    this.pointerId = null;
+    this.lastX = 0;
+    this.pointerDownX = 0;
+    this.pointerDownY = 0;
+    this.dragDistance = 0;
+    this.firstFrame = true;
+    this.reducedMotion = false;
+    this.mediaQueryCleanup = null;
+    this.animate = this.animate.bind(this);
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance'
+      });
+    } catch (error) {
+      this.error = error;
+      document.body?.classList.add('no-webgl');
+      options.onError?.(error);
+      return;
+    }
+    this.renderer = renderer;
+    this.available = true;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.Fog(0x04100f, 19, 46);
+    this.scene.add(createEngineLighting());
+    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+    this.clock = new THREE.Clock();
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    this.cameraPosition = new THREE.Vector3(...DEFAULT_CAMERA_POSITION);
+    this.cameraLookAt = new THREE.Vector3(...DEFAULT_CAMERA_LOOK_AT);
+    this.desiredPosition = new THREE.Vector3();
+    this.desiredLookAt = new THREE.Vector3();
+    this.orbitMode = false;
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.orbitZoom = 1;
+    this.orbitOffset = new THREE.Vector3();
+    this.orbitSpherical = new THREE.Spherical();
+    this.camera.position.copy(this.cameraPosition);
+    this.camera.lookAt(this.cameraLookAt);
+
+    this.glowTexture = createGlowTexture();
+    this.sharedTextures = new Set([this.glowTexture]);
+    this.context = {
+      scene: this.scene,
+      camera: this.camera,
+      renderer: this.renderer,
+      glowTexture: this.glowTexture,
+      sharedTextures: this.sharedTextures,
+      assetObjects: new Map(),
+      setAssetState: (id, state) => this.setAssetState(id, state),
+      getAssetState: (asset) => this.getAssetState(asset),
+      getReducedMotion: () => this.reducedMotion,
+      definition: null
+    };
+
+    this.highlight = new THREE.BoxHelper(new THREE.Group(), 0xf0c987);
+    this.highlight.visible = false;
+    this.highlight.material.depthTest = false;
+    this.highlight.material.transparent = true;
+    this.highlight.material.opacity = 0.85;
+    this.scene.add(this.highlight);
+
+    this.handlePointerDown = this.onPointerDown.bind(this);
+    this.handlePointerMove = this.onPointerMove.bind(this);
+    this.handlePointerUp = this.onPointerUp.bind(this);
+    this.handlePointerCancel = this.onPointerCancel.bind(this);
+    this.handlePointerLeave = this.onPointerLeave.bind(this);
+    this.handleScroll = this.clearHover.bind(this);
+    this.handleWheel = this.onWheel.bind(this);
+    this.handleResize = this.resize.bind(this);
+    this.handleVisibilityChange = this.onVisibilityChange.bind(this);
+    this.handleContextLost = this.onContextLost.bind(this);
+    canvas.addEventListener('pointerdown', this.handlePointerDown);
+    canvas.addEventListener('pointermove', this.handlePointerMove);
+    canvas.addEventListener('pointerup', this.handlePointerUp);
+    canvas.addEventListener('pointercancel', this.handlePointerCancel);
+    canvas.addEventListener('pointerleave', this.handlePointerLeave);
+    canvas.addEventListener('webglcontextlost', this.handleContextLost);
+    canvas.addEventListener('wheel', this.handleWheel, { passive: false });
+    window.addEventListener('scroll', this.handleScroll, { passive: true });
+    window.addEventListener('resize', this.handleResize);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+
+    const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    this.reducedMotion = Boolean(motionQuery?.matches);
+    if (motionQuery) {
+      const onMotionChange = (event) => {
+        this.reducedMotion = event.matches;
+        if (this.reducedMotion) this.updateCameraPose(true);
+        this.invalidate();
+      };
+      if (motionQuery.addEventListener) {
+        motionQuery.addEventListener('change', onMotionChange);
+        this.mediaQueryCleanup = () => motionQuery.removeEventListener('change', onMotionChange);
+      } else if (motionQuery.addListener) {
+        motionQuery.addListener(onMotionChange);
+        this.mediaQueryCleanup = () => motionQuery.removeListener(onMotionChange);
+      }
+    }
+
+    this.resize();
+  }
+
+  loadScenario(definition, adapterFactory, options = {}) {
+    if (!this.available || this.disposed) return;
+    this.disposeScenario();
+    this.definition = definition;
+    this.preview = Boolean(options.preview);
+    this.missionActive = false;
+    this.orbitMode = false;
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.orbitZoom = 1;
+    this.context.definition = definition;
+    this.context.assetObjects = new Map();
+    if (this.scene.fog && definition.theme?.surfaceTint) {
+      this.scene.fog.color.set(definition.theme.surfaceTint);
+    }
+    this.adapter = adapterFactory(this.context, definition);
+    if (this.adapter.assetObjects instanceof Map) {
+      this.context.assetObjects = this.adapter.assetObjects;
+    } else {
+      this.context.assetObjects = new Map();
+    }
+    this.scene.add(this.adapter.root);
+    this.resetClock();
+    for (const asset of definition.scene.assets) this.assetStates.set(asset.id, asset.state);
+    this.selectedAssetId = null;
+    this.hoveredAssetId = null;
+    this.firstFrame = true;
+    this.quality = getQualityForViewport(viewportWidth());
+    this.adapter?.setQuality?.(this.quality);
+    if (this.canvas?.dataset) {
+      this.canvas.dataset.quality = this.quality;
+      this.canvas.dataset.selectedAsset = '';
+      this.canvas.dataset.highlight = 'false';
+    }
+    this.canvas?.classList?.remove('ready');
+    this.resetCamera();
+    this.invalidate();
+  }
+
+  setAct(actId) {
+    if (this.frameState.actId !== actId) this.dragTarget = 0;
+    this.frameState.actId = actId;
+    this.adapter?.setAct(actId);
+    this.updateCameraPose(this.preview || this.reducedMotion);
+    this.invalidate();
+  }
+
+  setPaused(value) {
+    this.paused = value;
+    if (value) {
+      this.cameraPosition.copy(this.desiredPosition);
+      this.cameraLookAt.copy(this.desiredLookAt);
+      if (this.camera) {
+        this.camera.position.copy(this.cameraPosition);
+        this.camera.lookAt(this.cameraLookAt);
+      }
+    }
+    this.invalidate();
+  }
+
+  setIntervals(values) {
+    this.adapter?.setIntervals?.(values);
+    this.invalidate();
+  }
+
+  inject() {
+    const injected = this.adapter?.inject?.({ reducedMotion: this.reducedMotion }) ?? false;
+    this.invalidate();
+    return injected;
+  }
+
+  setMissionMode(active) {
+    this.adapter?.setMissionMode?.(active);
+    this.missionActive = this.getMissionMode();
+    this.updateCameraPose(this.preview || this.reducedMotion);
+    this.invalidate();
+    return this.missionActive;
+  }
+
+  getMissionMode() {
+    return this.adapter?.getMissionMode?.() ?? false;
+  }
+
+  selectAsset(id) {
+    this.selectedAssetId = id;
+    if (this.canvas?.dataset) this.canvas.dataset.selectedAsset = id || '';
+    this.adapter?.setSelectedAsset?.(id || null);
+    this.invalidate();
+  }
+
+  getAssetPose(id) {
+    const object = id ? this.adapter?.assetObjects?.get(id) : null;
+    return object?.position ? object.position.toArray() : null;
+  }
+
+  getSelectedAsset() {
+    return this.definition?.scene.assets.find((asset) => asset.id === this.selectedAssetId) || null;
+  }
+
+  setAssetState(id, state) {
+    if (!ASSET_STATES.has(state)) throw new RangeError(`Invalid asset state: ${state}`);
+    if (!this.assetStates) this.assetStates = new Map();
+    this.assetStates.set(id, state);
+    this.invalidate();
+  }
+
+  getAssetState(asset) {
+    const id = typeof asset === 'string' ? asset : asset?.id;
+    if (id && this.assetStates?.has(id)) return this.assetStates.get(id);
+    return typeof asset === 'string' ? null : asset?.state ?? null;
+  }
+
+  invalidate() {
+    this.dirty = true;
+    if (this.available && !this.disposed && this.adapter && (typeof document === 'undefined' || !document.hidden)) {
+      this.startLoop();
+    }
+  }
+
+  getFrameState() {
+    return this.frameState;
+  }
+
+  resetClock() {
+    this.clock.getDelta();
+    this.frameState = { actId: 'hero', time: 0 };
+    this.assetStates?.clear();
+    this.dirty = true;
+  }
+
+  disposeScenario() {
+    const adapter = this.adapter;
+    this.adapter = null;
+    try {
+      adapter?.dispose();
+    } finally {
+      if (adapter?.root) this.scene.remove(adapter.root);
+      this.definition = null;
+      if (this.context) {
+        this.context.definition = null;
+        this.context.assetObjects?.clear();
+        if (this.context.assetObjects) this.context.assetObjects = new Map();
+      }
+      this.selectedAssetId = null;
+      this.hoveredAssetId = null;
+      this.assetStates?.clear();
+      if (this.canvas?.dataset) {
+        this.canvas.dataset.selectedAsset = '';
+        this.canvas.dataset.highlight = 'false';
+      }
+      this.dragging = false;
+      this.pointerId = null;
+      this.dragTarget = 0;
+      this.dragYaw = 0;
+      this.autoYaw = 0;
+      if (this.highlight) this.highlight.visible = false;
+    }
+  }
+
+  resetCamera() {
+    this.autoYaw = 0;
+    this.dragYaw = 0;
+    this.dragTarget = 0;
+    if (this.orbitMode) {
+      this.orbitYaw = 0;
+      this.orbitPitch = 0;
+      this.orbitZoom = 1;
+    }
+    if (this.adapter?.root) this.adapter.root.rotation.y = 0;
+    this.updateCameraPose(true);
+    this.invalidate();
+  }
+
+  setOrbitMode(active) {
+    this.orbitMode = Boolean(active);
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.orbitZoom = 1;
+    this.autoYaw = 0;
+    this.dragYaw = 0;
+    this.dragTarget = 0;
+    if (this.adapter?.root) this.adapter.root.rotation.y = 0;
+    this.updateCameraPose(this.reducedMotion);
+    this.invalidate();
+    return this.orbitMode;
+  }
+
+  getOrbitMode() {
+    return Boolean(this.orbitMode);
+  }
+
+  getCameraPose() {
+    const poses = this.definition?.scene.cameraPoses;
+    if (this.missionActive && !this.preview && poses?.mission) return poses.mission;
+    const actId = this.preview ? 'hero' : this.frameState.actId;
+    return poses?.[actId] || poses?.hero || { p: DEFAULT_CAMERA_POSITION, l: DEFAULT_CAMERA_LOOK_AT };
+  }
+
+  updateCameraPose(snap = false) {
+    if (!this.camera || !this.cameraPosition || !this.desiredPosition) return;
+    const pose = this.getCameraPose();
+    const width = viewportWidth();
+    const scaleFactor = width < 700 ? 1.34 : width < 1100 ? 1.12 : 1;
+    const mobileLift = width < 700 ? 3.0 : 0;
+    let positionX = pose.p[0] * scaleFactor;
+    let positionY = pose.p[1] * (scaleFactor > 1 ? 1.08 : 1) - mobileLift * 0.35;
+    let positionZ = pose.p[2] * scaleFactor;
+    const lookX = pose.l[0];
+    const lookY = pose.l[1] - mobileLift;
+    const lookZ = pose.l[2];
+    if (this.orbitMode) {
+      this.orbitOffset.set(positionX - lookX, positionY - lookY, positionZ - lookZ);
+      this.orbitSpherical.setFromVector3(this.orbitOffset);
+      this.orbitSpherical.theta += this.orbitYaw;
+      this.orbitSpherical.phi = clamp(this.orbitSpherical.phi + this.orbitPitch, 0.18, Math.PI / 2 - 0.02);
+      this.orbitSpherical.radius *= this.orbitZoom;
+      this.orbitOffset.setFromSpherical(this.orbitSpherical);
+      positionX = lookX + this.orbitOffset.x;
+      positionY = lookY + this.orbitOffset.y;
+      positionZ = lookZ + this.orbitOffset.z;
+    }
+    this.desiredPosition.set(positionX, positionY, positionZ);
+    this.desiredLookAt.set(lookX, lookY, lookZ);
+    if (snap || this.reducedMotion) {
+      this.cameraPosition.copy(this.desiredPosition);
+      this.cameraLookAt.copy(this.desiredLookAt);
+    }
+    this.camera.position.copy(this.cameraPosition);
+    this.camera.lookAt(this.cameraLookAt);
+  }
+
+  resize() {
+    if (!this.renderer || !this.camera) return;
+    const bounds = this.canvas?.getBoundingClientRect?.();
+    const width = Math.max(1, Math.round(bounds?.width || window.innerWidth));
+    const height = Math.max(1, Math.round(bounds?.height || window.innerHeight));
+    this.camera.aspect = width / height;
+    this.camera.fov = width < 700 ? 50 : 42;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 700 ? 1.5 : 1.75));
+    this.renderer.setSize(width, height, false);
+    this.quality = getQualityForViewport(viewportWidth());
+    this.adapter?.setQuality?.(this.quality);
+    if (this.canvas?.dataset) this.canvas.dataset.quality = this.quality;
+    this.updateCameraPose(this.preview || this.reducedMotion);
+    this.invalidate();
+  }
+
+  startLoop() {
+    if (!this.available || this.disposed || this.rafId !== null) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (typeof requestAnimationFrame !== 'function') return;
+    this.rafId = requestAnimationFrame(this.animate);
+  }
+
+  stopLoop() {
+    if (this.rafId === null || this.rafId === undefined) return;
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.rafId);
+    this.rafId = null;
+  }
+
+  onVisibilityChange() {
+    if (document.hidden) {
+      this.stopLoop();
+      this.clock?.getDelta();
+    } else {
+      this.clock?.getDelta();
+      this.invalidate();
+    }
+  }
+
+  onContextLost(event) {
+    event.preventDefault();
+    this.stopLoop();
+    this.available = false;
+    document.body?.classList.add('no-webgl');
+    this.options.onError?.(new Error('WebGL context lost'));
+  }
+
+  animate() {
+    this.rafId = null;
+    if (!this.available || this.disposed) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+
+    const rawDelta = this.clock.getDelta();
+    const delta = Math.min(rawDelta, 0.05);
+    const canAnimate = !this.paused && !this.reducedMotion && !this.preview;
+    if (canAnimate) this.frameState.time += delta;
+    this.frameState.rawDelta = canAnimate ? Math.min(rawDelta, 0.5) : 0;
+
+    const cameraMovingBefore = this.cameraPosition.distanceToSquared(this.desiredPosition) > 1e-8
+      || this.cameraLookAt.distanceToSquared(this.desiredLookAt) > 1e-8;
+    const dragMovingBefore = Math.abs(this.dragTarget - this.dragYaw) > 1e-5;
+    const cameraBlend = this.reducedMotion ? 1 : 1 - Math.exp(-delta * 1.7);
+    this.cameraPosition.lerp(this.desiredPosition, cameraBlend);
+    this.cameraLookAt.lerp(this.desiredLookAt, cameraBlend);
+    this.camera.position.copy(this.cameraPosition);
+    this.camera.lookAt(this.cameraLookAt);
+
+    if (canAnimate && !this.dragging && !this.orbitMode) this.autoYaw += delta * 0.018;
+    const dragBlend = this.reducedMotion ? 1 : 1 - Math.exp(-delta * 2.4);
+    this.dragYaw += (this.dragTarget - this.dragYaw) * dragBlend;
+    if (this.adapter?.root) this.adapter.root.rotation.y = this.orbitMode ? 0 : this.autoYaw + this.dragYaw;
+
+    const cameraMoving = this.cameraPosition.distanceToSquared(this.desiredPosition) > 1e-8
+      || this.cameraLookAt.distanceToSquared(this.desiredLookAt) > 1e-8;
+    const dragMoving = Math.abs(this.dragTarget - this.dragYaw) > 1e-5;
+    const shouldRender = canAnimate || this.dirty || cameraMovingBefore || dragMovingBefore;
+    if (shouldRender) {
+      this.adapter?.update(canAnimate ? delta : 0, this.frameState);
+      this.updateHighlight();
+      this.renderScene();
+      this.dirty = false;
+      if (this.firstFrame) {
+        this.firstFrame = false;
+        this.canvas?.classList?.add('ready');
+      }
+    }
+
+    if (canAnimate || cameraMoving || dragMoving) this.rafId = requestAnimationFrame(this.animate);
+  }
+
+  renderScene() {
+    this.renderer.render(this.scene, this.camera);
+    this.renderCount = (this.renderCount || 0) + 1;
+    if (this.canvas?.dataset) {
+      this.canvas.dataset.drawCalls = String(this.renderer.info?.render?.calls ?? 0);
+      this.canvas.dataset.renderCount = String(this.renderCount);
+    }
+  }
+
+  findAssetId(object) {
+    let current = object;
+    while (current && current !== this.adapter?.root) {
+      if (current.userData?.assetId) return current.userData.assetId;
+      current = current.parent;
+    }
+    return null;
+  }
+
+  pickAsset(event) {
+    if (!this.adapter || !this.adapter.hitTargets?.length) return null;
+    const bounds = this.canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
+    this.pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
+    this.pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const hits = this.raycaster.intersectObjects(this.adapter.hitTargets, true);
+    for (const hit of hits) {
+      const assetId = this.findAssetId(hit.object);
+      if (assetId) return { assetId, object: hit.object };
+    }
+    return null;
+  }
+
+  setHoveredAsset(assetId, event = null) {
+    const wasHovered = this.hoveredAssetId === assetId;
+    this.hoveredAssetId = assetId;
+    if (wasHovered && !assetId) return;
+    const asset = assetId
+      ? this.definition?.scene.assets.find((item) => item.id === assetId) || null
+      : null;
+    this.onHover?.(asset, event ? { x: event.clientX, y: event.clientY } : null);
+    this.invalidate();
+  }
+
+  clearHover() {
+    this.setHoveredAsset(null);
+  }
+
+  onWheel(event) {
+    if (!this.orbitMode) return;
+    event.preventDefault();
+    const direction = Math.sign(event.deltaY || 0);
+    if (!direction) return;
+    this.orbitZoom = clamp(this.orbitZoom * (1 + direction * 0.08), 0.55, 2.4);
+    this.updateCameraPose(false);
+    this.invalidate();
+  }
+
+  onPointerDown(event) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    this.dragging = true;
+    this.pointerId = event.pointerId;
+    this.lastX = event.clientX;
+    this.lastY = event.clientY;
+    this.pointerDownX = event.clientX;
+    this.pointerDownY = event.clientY;
+    this.dragDistance = 0;
+    this.clearHover();
+    this.invalidate();
+    try {
+      this.canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is optional on older browsers.
+    }
+  }
+
+  onPointerMove(event) {
+    if (this.dragging) {
+      if (event.pointerId !== this.pointerId) return;
+      const dx = event.clientX - this.lastX;
+      this.lastX = event.clientX;
+      this.dragDistance = Math.max(this.dragDistance, Math.hypot(
+        event.clientX - this.pointerDownX,
+        event.clientY - this.pointerDownY
+      ));
+      if (this.dragDistance > 4) {
+        if (this.orbitMode) {
+          const dy = event.clientY - this.lastY;
+          this.orbitYaw -= dx * 0.006;
+          this.orbitPitch = clamp(this.orbitPitch + dy * 0.0048, -1.05, 1.05);
+          this.updateCameraPose(false);
+        } else {
+          this.dragTarget = clamp(this.dragTarget + dx * 0.0042, -1.2, 1.2);
+        }
+      }
+      this.lastY = event.clientY;
+      this.invalidate();
+      return;
+    }
+    if (event.pointerType !== 'mouse') return;
+    const hit = this.pickAsset(event);
+    this.setHoveredAsset(hit?.assetId || null, event);
+  }
+
+  endDrag(event, allowSelection) {
+    if (event.pointerId !== this.pointerId) return;
+    const wasDrag = this.dragDistance > 4;
+    this.dragging = false;
+    this.pointerId = null;
+    this.invalidate();
+    try {
+      this.canvas.releasePointerCapture(event.pointerId);
+    } catch {
+      // The browser may already have released capture.
+    }
+    if (!allowSelection || wasDrag) return;
+    const hit = this.pickAsset(event);
+    if (!hit) return;
+    this.selectAsset(hit.assetId);
+    const asset = this.getSelectedAsset();
+    this.onSelect?.(asset, hit.assetId);
+    this.canvas.dispatchEvent(new CustomEvent('assetselect', {
+      detail: { assetId: hit.assetId, asset }
+    }));
+  }
+
+  onPointerUp(event) {
+    this.endDrag(event, true);
+  }
+
+  onPointerCancel(event) {
+    this.endDrag(event, false);
+  }
+
+  onPointerLeave() {
+    if (!this.dragging) this.clearHover();
+  }
+
+  updateHighlight() {
+    if (!this.highlight) {
+      if (this.canvas?.dataset) this.canvas.dataset.highlight = 'false';
+      return;
+    }
+    const assetId = this.hoveredAssetId || this.selectedAssetId;
+    const object = assetId ? this.adapter?.assetObjects?.get(assetId) : null;
+    this.highlight.visible = Boolean(object);
+    if (object) this.highlight.setFromObject(object);
+    if (this.canvas?.dataset) this.canvas.dataset.highlight = String(this.highlight.visible);
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    try {
+      this.stopLoop();
+      if (this.canvas && this.handlePointerDown) {
+        this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+        this.canvas.removeEventListener('pointermove', this.handlePointerMove);
+        this.canvas.removeEventListener('pointerup', this.handlePointerUp);
+        this.canvas.removeEventListener('pointercancel', this.handlePointerCancel);
+        this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
+        this.canvas.removeEventListener('webglcontextlost', this.handleContextLost);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('scroll', this.handleScroll);
+        window.removeEventListener('resize', this.handleResize);
+      }
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+      if (this.canvas?.removeEventListener && this.handleWheel) {
+        this.canvas.removeEventListener('wheel', this.handleWheel);
+      }
+      }
+      this.mediaQueryCleanup?.();
+      this.disposeScenario();
+    } finally {
+      this.available = false;
+      if (this.highlight) {
+        this.highlight.geometry.dispose();
+        this.highlight.material.dispose();
+        this.highlight.removeFromParent();
+      }
+      this.glowTexture?.dispose();
+      this.sharedTextures?.clear();
+      this.scene?.clear();
+      this.renderer?.renderLists?.dispose();
+      this.renderer?.dispose();
+    }
+  }
+}

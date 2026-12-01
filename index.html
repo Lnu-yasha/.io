@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HDCSP · 数字孪生展示</title>
+  <meta name="description" content="HDCSP 设备级数字孪生静态展示。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2304100f'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23d9a45b' stroke-width='2'/%3E%3Cpath d='M7 16h18M16 7v18' stroke='%23d9a45b' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/scenes.css">
+  <link rel="stylesheet" href="./css/responsive.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body data-act="-1">
+  <a class="skip-link" href="#app">跳到正文</a>
+
+  <div class="scene-glow glow-a" aria-hidden="true"></div>
+  <div class="scene-glow glow-b" aria-hidden="true"></div>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="scene-fallback" aria-hidden="true">
+    <div class="fallback-orb"></div>
+  </div>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="HDCSP 数字孪生首页">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-text">HDCSP <em>/ 数字孪生</em></span>
+    </a>
+    <div class="topbar-tools">
+      <nav id="scenarioSwitcher" class="scenario-switcher" aria-label="场景切换"></nav>
+      <button id="sourcesBtn" class="source-button" type="button" aria-haspopup="dialog">关于</button>
+    </div>
+  </header>
+
+  <main id="app">
+    <p id="routeStatus" class="sr-only" role="status" aria-live="polite"></p>
+    <section id="overviewRoot" class="overview-root" aria-labelledby="overview-title">
+      <h1 id="overview-title">HDCSP 数字孪生</h1>
+    </section>
+    <section id="scenarioRoot" class="scenario-root" aria-live="polite"></section>
+  </main>
+
+  <footer class="sr-only">
+    <p>HDCSP 数字孪生展示：以工业物联网、农业植保与海洋观测三个场景，展示分层时钟同步、按域节奏与异常隔离。</p>
+  </footer>
+
+  <aside id="sourcesDialog" class="sources-dialog" role="dialog" aria-modal="true" aria-labelledby="sourcesTitle" hidden>
+    <div class="sources-dialog-panel">
+      <button id="sourcesClose" class="panel-close" type="button" aria-label="关闭关于说明">关闭</button>
+      <p class="kicker">HDCSP · DIGITAL TWIN</p>
+      <h2 id="sourcesTitle">关于这个数字孪生展示</h2>
+      <p>以工业物联网、农业植保与海洋观测三个场景，展示 GMC→CH→CM 分层时钟同步、按域同步节奏与异常隔离。</p>
+      <p>画面为设备级三维场景化呈现，用于项目介绍与技术交流。</p>
+    </div>
+  </aside>
+
+  <aside id="telemetrySheet" class="telemetry-sheet" aria-label="设备遥测" hidden></aside>
+  <div id="controls" class="controls" aria-label="场景控制"></div>
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+/* HDCSP Digital Twin — desktop inspector, tablet flow, and mobile scene band. */
+
+@media (min-width: 1201px) {
+  body[data-view="scenario"][data-telemetry="open"] .scenario-main {
+    padding-right: 340px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .telemetry-panel {
+    top: 84px;
+    right: 16px;
+    width: min(300px, calc(100vw - 32px));
+    max-height: calc(100svh - 116px);
+  }
+}
+
+@media (max-width: 900px) {
+  .chapter {
+    padding-top: max(100px, 34svh);
+  }
+
+  .telemetry-panel {
+    top: 84px;
+    right: 16px;
+    bottom: auto;
+    width: min(240px, calc(100vw - 32px));
+    max-height: 42svh;
+    padding: 12px;
+  }
+
+  .telemetry-panel .telemetry-details {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar-tools {
+    gap: 6px;
+  }
+
+  .source-button {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 10px;
+  }
+
+  body[data-view="scenario"] #scene {
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    height: 100svh;
+    border-bottom: 0;
+    background: var(--scenario-surface);
+  }
+
+  body[data-view="scenario"] .scene-fallback {
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    height: 100svh;
+    border-bottom: 0;
+    background: var(--scenario-surface);
+  }
+
+  body[data-view="scenario"] #app {
+    z-index: 7;
+  }
+
+  body[data-view="scenario"] .scenario-shell {
+    padding: 0;
+  }
+
+  body[data-view="scenario"] .scenario-main {
+    padding: 0;
+  }
+
+  body[data-view="scenario"] .chapter,
+  body[data-view="scenario"] .chapter[data-side="right"],
+  body[data-view="scenario"] .chapter[data-side="left"],
+  body[data-view="scenario"] .chapter[data-wide] {
+    align-items: stretch;
+    justify-content: stretch;
+    min-height: 100svh;
+    padding: 0;
+    scroll-margin-top: 0;
+  }
+
+  body[data-view="scenario"] .panel,
+  body[data-view="scenario"] .panel-wide {
+    width: 100%;
+    max-width: none;
+    backdrop-filter: none;
+  }
+
+  body[data-view="scenario"] .chapter.is-visible .panel {
+    animation: none;
+  }
+
+  .controls {
+    top: 64px;
+    right: 14px;
+  }
+
+  body[data-view="scenario"][data-act="topology"] #injectBtn {
+    box-shadow: 0 12px 30px var(--tooltip-shadow);
+  }
+
+  .telemetry-panel {
+    top: auto;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+    max-height: none;
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+
+  body[data-telemetry="open"] .telemetry-panel {
+    display: none;
+  }
+
+  .telemetry-sheet {
+    display: block;
+    transform: translateY(102%);
+    transition: transform var(--dur-base) var(--ease);
+  }
+
+  .telemetry-sheet.is-open {
+    transform: translateY(0);
+  }
+
+  .telemetry-field {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+
+  .state-probability {
+    grid-template-columns: 40px minmax(0, 1fr) 38px;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .telemetry-sheet {
+    transition: none;
+  }
+}

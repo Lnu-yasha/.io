@@ -1,0 +1,452 @@
+/* HDCSP Digital Twin — overview, chapter, rail, and panel geometry. */
+
+#app,
+.overview-root,
+.scenario-root,
+.scenario-shell,
+.scenario-main {
+  position: relative;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.overview-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100svh;
+  padding: 140px var(--gutter) 110px;
+  pointer-events: none;
+}
+
+.overview-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(90deg, var(--hero-scrim-a), var(--hero-scrim-b) 48%, transparent 78%);
+  pointer-events: none;
+}
+
+.overview-hero > .kicker,
+.overview-hero > .overview-title,
+.overview-hero > .overview-lede,
+.overview-hero > .overview-boundary,
+.overview-hero > .scenario-grid {
+  position: relative;
+  z-index: 1;
+}
+
+.overview-hero > .kicker,
+.overview-hero > .overview-title,
+.overview-hero > .overview-lede,
+.overview-hero > .overview-boundary {
+  width: min(var(--max), 100%);
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.overview-hero > .kicker,
+.overview-hero > .overview-title,
+.overview-hero > .overview-lede,
+.overview-hero > .overview-boundary {
+  margin-left: 0;
+  max-width: min(620px, 100%);
+}
+
+.overview-hero > .overview-title {
+  max-width: min(760px, 100%);
+}
+
+.overview-title:focus,
+.overview-title:focus-visible {
+  outline: none;
+}
+
+.chapter {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  min-height: 100vh;
+  padding: 96px var(--gutter);
+  pointer-events: none;
+  scroll-margin-top: 72px;
+}
+
+.chapter[data-side="right"] {
+  justify-content: flex-end;
+}
+
+.chapter[data-side="left"] {
+  justify-content: flex-start;
+}
+
+.chapter[data-wide] {
+  justify-content: center;
+}
+
+.chapter.is-visible .panel {
+  animation: rise 0.8s var(--ease) both;
+}
+
+.scene-caption {
+  position: fixed;
+  left: var(--gutter);
+  bottom: 28px;
+  z-index: 18;
+  max-width: min(560px, calc(100vw - 160px));
+  pointer-events: none;
+  text-shadow: 0 2px 18px rgba(4, 10, 8, 0.78);
+}
+
+.scene-caption-kicker {
+  margin: 0 0 6px;
+  color: var(--scenario-accent, var(--accent-strong));
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.scene-caption-title {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-serif);
+  font-size: clamp(1.45rem, 2.4vw, 2.2rem);
+  font-weight: 400;
+  line-height: 1.18;
+  letter-spacing: 0.01em;
+}
+
+.scene-caption-lede {
+  max-width: 520px;
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.rail {
+  position: fixed;
+  top: 50%;
+  left: 22px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  opacity: 0.85;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.rail-item:hover,
+.rail-item:focus-visible,
+.rail-item[aria-current="true"] {
+  color: var(--scenario-accent, var(--accent-strong));
+  opacity: 1;
+}
+
+.rail-no {
+  width: 16px;
+}
+
+.rail-label {
+  position: absolute;
+  top: 50%;
+  left: 40px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-4px, -50%);
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+
+.rail-item:hover .rail-label,
+.rail-item:focus-visible .rail-label,
+.rail-item[aria-current="true"] .rail-label {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.act-readout {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 15;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+body[data-act="hero"] .act-readout,
+body[data-act="-1"] .act-readout {
+  opacity: 0;
+}
+
+.act-no {
+  color: var(--scenario-accent, var(--accent));
+  font-family: var(--font-serif);
+  font-size: 42px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.act-name {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 1200px) {
+  .panel {
+    width: min(440px, 100%);
+  }
+
+  .scenario-card {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .rail,
+  .act-readout {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .scenario-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .panel-wide {
+    width: min(820px, 100%);
+  }
+}
+
+@media (max-width: 900px) {
+  .chapter {
+    align-items: flex-end;
+    padding: 100px 20px 56px;
+  }
+
+  .chapter[data-side="right"],
+  .chapter[data-side="left"] {
+    justify-content: center;
+  }
+
+  .panel {
+    width: 100%;
+    max-width: 640px;
+    background: linear-gradient(165deg, var(--panel-mobile-a), var(--panel-mobile-b));
+  }
+
+  .panel-wide {
+    max-width: 820px;
+  }
+
+  .topbar {
+    align-items: flex-start;
+  }
+
+  .scenario-switcher {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 720px) {
+  .scenario-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scenario-card {
+    min-height: 220px;
+  }
+
+  .overview-title {
+    max-width: 100%;
+    font-size: clamp(2.7rem, 8.2vw, 4rem);
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar {
+    padding: 12px 16px;
+  }
+
+  .brand-text em {
+    display: none;
+  }
+
+  .scenario-switcher a,
+  .scenario-switcher button,
+  .scenario-link {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .overview-hero {
+    padding: 112px 16px 80px;
+  }
+
+  .overview-title {
+    max-width: 100%;
+    font-size: clamp(2.1rem, 9vw, 2.8rem);
+    line-height: 1.18;
+  }
+
+  .overview-lede {
+    font-size: 14.5px;
+    line-height: 1.8;
+  }
+
+  .scenario-grid {
+    margin-top: 32px;
+  }
+
+  .chapter {
+    align-items: flex-start;
+    padding: 92px 12px 48px;
+    scroll-margin-top: 96px;
+  }
+
+  .panel {
+    padding: 20px 17px 22px;
+    border-radius: 8px;
+  }
+
+  .panel-wide {
+    padding: 24px 18px 26px;
+  }
+
+  .panel h2 {
+    font-size: clamp(1.7rem, 8.2vw, 2.2rem);
+  }
+
+  .lede {
+    font-size: 15px;
+  }
+
+  .panel p {
+    font-size: 13.5px;
+  }
+
+  .stat b,
+  .metric b {
+    font-size: 19px;
+  }
+
+  .formula {
+    padding: 15px 14px 12px;
+  }
+
+  .formula-body {
+    font-size: 16px;
+  }
+
+  .chart {
+    padding: 10px 8px 6px;
+  }
+
+  .controls {
+    top: 64px;
+    right: 14px;
+    bottom: auto;
+  }
+
+  .foot {
+    padding: 60px 16px 30px;
+  }
+}
+
+@media (max-width: 900px) {
+  body[data-view="scenario"] #scene,
+  body[data-view="scenario"] .scene-fallback {
+    height: 100svh;
+    border-bottom: 0;
+  }
+
+  body[data-view="scenario"] .scenario-shell {
+    padding: 0;
+  }
+
+  body[data-view="scenario"] #app {
+    z-index: 7;
+  }
+
+  body[data-view="scenario"] .scenario-main {
+    padding: 0;
+  }
+
+  body[data-view="scenario"] .chapter,
+  body[data-view="scenario"] .chapter[data-side="right"],
+  body[data-view="scenario"] .chapter[data-side="left"],
+  body[data-view="scenario"] .chapter[data-wide] {
+    min-height: 100svh;
+    padding: 0;
+  }
+
+  .scene-caption {
+    right: 16px;
+    bottom: 20px;
+    left: 16px;
+    max-width: none;
+  }
+
+  .scene-caption-title {
+    font-size: clamp(1.25rem, 6vw, 1.7rem);
+  }
+
+  .scene-caption-lede {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+}
+

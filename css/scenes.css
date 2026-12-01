@@ -1,0 +1,254 @@
+/* HDCSP Digital Twin — scenario theming, inspectors, and widget surfaces. */
+
+body[data-scenario] {
+  --panel-edge: color-mix(in srgb, var(--scenario-accent) 52%, transparent);
+  --wash-a: color-mix(in srgb, var(--scenario-accent) 12%, transparent);
+  --wash-b: color-mix(in srgb, var(--scenario-accent) 8%, transparent);
+  --glow-a: color-mix(in srgb, var(--scenario-accent) 13%, transparent);
+  --glow-b: color-mix(in srgb, var(--scenario-accent) 9%, transparent);
+}
+
+.telemetry-panel {
+  position: fixed;
+  top: 92px;
+  right: 24px;
+  z-index: 28;
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100svh - 132px);
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-top-color: var(--scenario-accent, var(--accent));
+  border-radius: var(--radius-panel);
+  background:
+    linear-gradient(165deg, color-mix(in srgb, var(--scenario-surface) 92%, transparent), var(--panel-b));
+  box-shadow: var(--shadow);
+  color: var(--ink-2);
+  backdrop-filter: blur(18px) saturate(1.08);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+body[data-telemetry="open"] .telemetry-panel {
+  border-color: color-mix(in srgb, var(--scenario-accent) 48%, var(--line));
+}
+
+.asset-selector {
+  display: grid;
+  gap: 7px;
+}
+
+.asset-selector-label,
+.telemetry-kicker {
+  margin: 0;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.asset-selector select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 34px 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-0);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.asset-selector select:hover {
+  border-color: var(--scenario-accent, var(--accent));
+}
+
+.asset-selector option {
+  background: var(--surface-1);
+  color: var(--ink-1);
+}
+
+.telemetry-details {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.telemetry-header {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+
+.telemetry-title {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.telemetry-grid {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.telemetry-field {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.telemetry-field:last-child {
+  border-bottom: 0;
+}
+
+.telemetry-field dt {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.telemetry-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.telemetry-field dd.state-degraded,
+.telemetry-field dd.state-malicious {
+  color: var(--alert);
+}
+
+.telemetry-field dd.state-isolated {
+  color: var(--scenario-accent, var(--accent-strong));
+}
+
+.telemetry-sheet {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: none;
+  max-height: 72svh;
+  padding: 18px 18px max(18px, env(safe-area-inset-bottom));
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background:
+    linear-gradient(165deg, var(--panel-mobile-a), var(--panel-mobile-b));
+  box-shadow: 0 -24px 70px var(--tooltip-shadow);
+  color: var(--ink-2);
+  backdrop-filter: blur(20px) saturate(1.08);
+}
+
+.telemetry-sheet .telemetry-details {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.telemetry-handle {
+  display: block;
+  width: 42px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: var(--radius-chip);
+  background: var(--line-strong);
+}
+
+.telemetry-close {
+  display: block;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0 0 4px auto;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--button-bg);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.telemetry-close:hover {
+  border-color: var(--scenario-accent, var(--accent));
+  color: var(--scenario-accent, var(--accent-strong));
+}
+
+.topology-widget,
+.interval-widget,
+.state-widget {
+  width: 100%;
+}
+
+.state-sequence {
+  margin: 2px 0 12px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.state-probabilities {
+  display: grid;
+  gap: 9px;
+}
+
+.state-probability {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.state-track {
+  position: relative;
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: var(--radius-chip);
+  background: var(--track);
+}
+
+.state-bar {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--data-1);
+  transition: width var(--dur-base) var(--ease);
+}
+
+.state-probability[data-state="degraded"] .state-bar {
+  background: var(--data-2);
+}
+
+.state-probability[data-state="malicious"] .state-bar,
+.state-probability[data-state="isolated"] .state-bar {
+  background: var(--alert);
+}
+
+.state-value {
+  color: var(--ink-1);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
