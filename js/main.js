@@ -7,12 +7,28 @@ import { renderOverview, renderScenario, setActiveAct, el } from './ui/render.js
 import { mountAssetSelector, showTelemetry, hideTelemetry, setAssetPanelOpen } from './ui/telemetry.js';
 import { ObservatoryEngine } from './engine/ObservatoryEngine.js';
 import { buildIIoTScene } from './scenes/iiot.js';
-import { buildUavScene } from './scenes/uav.js';
-import { buildMaritimeScene } from './scenes/maritime.js';
 
 const scenarios = [iiotScenario, uavScenario, maritimeScenario];
-const adapters = { iiot: buildIIoTScene, uav: buildUavScene, maritime: buildMaritimeScene };
+const lazyAdapters = {
+  uav: () => import('./scenes/uav.js').then((module) => module.buildUavScene),
+  maritime: () => import('./scenes/maritime.js').then((module) => module.buildMaritimeScene)
+};
+const adapterPromises = new Map();
+
+function getAdapter(id) {
+  if (id === 'iiot') return Promise.resolve(buildIIoTScene);
+  if (!adapterPromises.has(id)) {
+    const promise = lazyAdapters[id]().catch((error) => {
+      adapterPromises.delete(id);
+      throw error;
+    });
+    adapterPromises.set(id, promise);
+  }
+  return adapterPromises.get(id);
+}
+
 scenarios.forEach((scenario) => validateScenario(scenario));
+window.__boot?.stage(1, '正在启动三维引擎');
 
 const canvas = document.querySelector('#scene');
 const appRoot = document.querySelector('#app');
@@ -39,6 +55,9 @@ let currentScenarioId = null;
 let currentActId = 'hero';
 let widgetCleanups = [];
 let previewTimer = null;
+let previewRequest = 0;
+let routeToken = 0;
+let bootSettled = false;
 let scrollRaf = null;
 let suppressScrollSyncUntil = 0;
 let sourcesReturnFocus = null;
@@ -179,9 +198,10 @@ function cleanupRoute() {
   resetPauseState();
 }
 
-function loadPreview(id) {
+async function loadPreview(id) {
   const definition = scenarios.find((scenario) => scenario.id === id);
   if (!definition) return;
+  const request = ++previewRequest;
   applyScenarioTheme(definition);
   currentDefinition = definition;
   currentScenarioId = definition.id;
@@ -190,7 +210,19 @@ function loadPreview(id) {
     engine.setAct('hero');
     return;
   }
-  engine.loadScenario(definition, adapters[definition.id], { preview: true });
+  let adapter;
+  try {
+    adapter = await getAdapter(definition.id);
+  } catch (error) {
+    return;
+  }
+  if (request !== previewRequest) return;
+  if (engine.definition?.id === definition.id && engine.preview) {
+    engine.setAct('hero');
+    return;
+  }
+  window.__boot?.stage(2, '正在构建场景与时钟网络');
+  engine.loadScenario(definition, adapter, { preview: true });
   engine.setAct('hero');
 }
 
@@ -198,8 +230,44 @@ function schedulePreview(id) {
   if (previewTimer !== null) clearTimeout(previewTimer);
   previewTimer = setTimeout(() => {
     previewTimer = null;
-    loadPreview(id);
+    void loadPreview(id);
   }, 150);
+}
+
+function prefetchScenes() {
+  void getAdapter('uav').catch(() => {});
+  void getAdapter('maritime').catch(() => {});
+}
+
+function settleBoot() {
+  if (bootSettled) return;
+  bootSettled = true;
+  const finish = (message) => {
+    requestAnimationFrame(() => {
+      window.__boot?.ready(message);
+      if (engine.available) {
+        if ('requestIdleCallback' in window) {
+          window.requestIdleCallback(prefetchScenes, { timeout: 5000 });
+        } else {
+          window.setTimeout(prefetchScenes, 3500);
+        }
+      }
+    });
+  };
+  if (!engine.available) {
+    finish('三维引擎不可用，已切换静态视图');
+    return;
+  }
+  let frames = 0;
+  const wait = () => {
+    if (canvas?.classList.contains('ready') || frames >= 30) {
+      finish();
+      return;
+    }
+    frames += 1;
+    requestAnimationFrame(wait);
+  };
+  requestAnimationFrame(wait);
 }
 
 function normalizeActId(definition, actId) {
@@ -409,9 +477,11 @@ function onScroll() {
   });
 }
 
-function navigate() {
+async function navigate() {
+  const token = ++routeToken;
   const route = parseRoute(location.hash);
   if (route.view === 'overview') {
+    previewRequest += 1;
     cleanupRoute();
     currentView = 'overview';
     document.body.dataset.view = 'overview';
@@ -426,7 +496,10 @@ function navigate() {
       location.hash = serializeRoute({ view: 'scenario', scenarioId: id, actId: null });
     }, schedulePreview);
     announceRoute('总览：HDCSP 数字孪生展示');
-    loadPreview(scenarios[0].id);
+    void loadPreview(scenarios[0].id).then(
+      () => { if (token === routeToken) settleBoot(); },
+      () => { if (token === routeToken) settleBoot(); }
+    );
     window.scrollTo({ top: 0, behavior: 'auto' });
     focusRouteHeading();
     return;
@@ -444,12 +517,26 @@ function navigate() {
     currentActId = actId;
     engine.setAct(actId);
     setActiveAct(actId);
-      renderScenarioSwitcher(definition.id);
+    renderScenarioSwitcher(definition.id);
     const act = definition.acts.find((item) => item.id === actId);
     announceRoute(`${definition.name}：${act?.navLabel ?? '总览'}`);
     scrollToAct(actId);
     return;
   }
+
+  previewRequest += 1;
+  window.__boot?.stage(2, '正在构建场景与时钟网络');
+  let adapter;
+  try {
+    adapter = await getAdapter(definition.id);
+  } catch (error) {
+    if (token === routeToken) {
+      announceRoute('场景加载失败，请检查网络后重试');
+      window.__boot?.fail('场景模块加载失败，请检查网络后重试');
+    }
+    return;
+  }
+  if (token !== routeToken) return;
 
   cleanupRoute();
   currentView = 'scenario';
@@ -463,7 +550,7 @@ function navigate() {
   renderScenarioSwitcher(definition.id);
   overviewRoot.hidden = true;
   scenarioRoot.hidden = false;
-  engine.loadScenario(definition, adapters[definition.id]);
+  engine.loadScenario(definition, adapter);
   renderScenario(scenarioRoot, definition, { ...route, actId }, {
     onActivate: () => {
       suppressScrollSyncUntil = performance.now() + 850;
@@ -482,6 +569,7 @@ function navigate() {
       const act = definition.acts.find((item) => item.id === actId);
       announceRoute(`${definition.name}：${act?.navLabel ?? '总览'}`);
       focusRouteHeading();
+      settleBoot();
     }
   });
 }
@@ -494,7 +582,14 @@ skipLink?.addEventListener('click', (event) => {
   appRoot.scrollIntoView({ behavior: engine.reducedMotion ? 'auto' : 'smooth', block: 'start' });
 });
 
-window.addEventListener('hashchange', navigate);
+function runNavigation() {
+  void navigate().catch((error) => {
+    console.error(error);
+    window.__boot?.fail('页面加载失败，请刷新重试');
+  });
+}
+
+window.addEventListener('hashchange', runNavigation);
 window.addEventListener('scroll', onScroll, { passive: true });
 initSourcesDialog();
-navigate();
+runNavigation();
