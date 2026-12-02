@@ -8,6 +8,7 @@ import {
   modelPart
 } from '../engine/assets.js';
 import { createNetworkOverlay } from '../engine/NetworkOverlay.js';
+import { createInstrumentation } from '../engine/instrumentation.js';
 
 const box = (size, position, color, rotation = [0, 0, 0]) => modelPart(
   new THREE.BoxGeometry(...size), color, position, rotation
@@ -54,7 +55,23 @@ export function createMachineCell() {
     box([0.06, 0.5, 0.7], [0.67, 0.86, -0.05], P.metalDark),
     cylinder(0.07, 0.09, 0.28, [-0.38, 1.66, -0.22], P.metalDark),
     box([0.5, 0.04, 0.08], [0, 0.2, 0.66], P.brass),
-    box([0.5, 0.04, 0.08], [0, 0.2, -0.66], P.brass)
+    box([0.5, 0.04, 0.08], [0, 0.2, -0.66], P.brass),
+    // structural plinth, feet, vents, gantry rail and rear conduit
+    box([1.7, 0.04, 1.38], [0, 0.03, 0], P.metalDark),
+    cylinder(0.05, 0.06, 0.07, [-0.7, 0.05, 0.54], P.metal, [0, 0, 0], 8),
+    cylinder(0.05, 0.06, 0.07, [0.7, 0.05, 0.54], P.metal, [0, 0, 0], 8),
+    cylinder(0.05, 0.06, 0.07, [-0.7, 0.05, -0.54], P.metal, [0, 0, 0], 8),
+    cylinder(0.05, 0.06, 0.07, [0.7, 0.05, -0.54], P.metal, [0, 0, 0], 8),
+    box([0.022, 0.3, 0.66], [-0.655, 0.62, 0], P.panel),
+    box([0.022, 0.3, 0.66], [0.655, 0.62, 0], P.panel),
+    box([1.36, 0.05, 0.07], [0, 1.6, 0.42], P.metal),
+    box([0.06, 0.14, 0.07], [-0.63, 1.52, 0.42], P.metalDark),
+    box([0.06, 0.14, 0.07], [0.63, 1.52, 0.42], P.metalDark),
+    box([0.4, 0.03, 0.035], [0, 1.42, 0.585], P.metal),
+    cylinder(0.035, 0.035, 1.32, [-0.6, 0.68, -0.56], P.cable, [0, 0, 0], 8),
+    box([0.12, 0.05, 0.2], [-0.6, 1.32, -0.5], P.metalDark),
+    cylinder(0.016, 0.016, 0.2, [0.55, 1.66, 0.3], P.metal, [0, 0, 0], 6),
+    cylinder(0.03, 0.03, 0.05, [0.55, 1.76, 0.3], P.brass, [0, 0, 0], 8)
   ], 'body');
   group.add(body);
 
@@ -71,12 +88,24 @@ export function createRobotArm() {
   group.name = 'robot-arm';
   group.userData.kind = 'robot-arm';
 
-  const body = createModelMesh([
-    cylinder(0.48, 0.52, 0.16, [0, 0.08, 0], P.metalDark, [0, 0, 0], 12),
+  const baseParts = [
+    cylinder(0.52, 0.56, 0.06, [0, 0.03, 0], P.metalDark, [0, 0, 0], 14),
+    cylinder(0.48, 0.52, 0.16, [0, 0.1, 0], P.metalDark, [0, 0, 0], 12),
     cylinder(0.31, 0.38, 0.34, [0, 0.32, 0], P.body, [0, 0, 0], 12),
     torus(0.34, 0.035, [0, 0.49, 0], P.brass, [Math.PI / 2, 0, 0]),
-    box([0.58, 0.12, 0.52], [0, 0.52, 0], P.metal)
-  ], 'body');
+    torus(0.4, 0.012, [0, 0.18, 0], P.metal, [Math.PI / 2, 0, 0]),
+    box([0.58, 0.12, 0.52], [0, 0.52, 0], P.metal),
+    box([0.16, 0.1, 0.02], [0.22, 0.32, 0.3], P.ivory)
+  ];
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (index / 8) * Math.PI * 2;
+    baseParts.push(cylinder(
+      0.022, 0.022, 0.03,
+      [Math.cos(angle) * 0.44, 0.16, Math.sin(angle) * 0.44],
+      P.metal, [0, 0, 0], 6
+    ));
+  }
+  const body = createModelMesh(baseParts, 'body');
   group.add(body);
 
   const shoulder = new THREE.Group();
@@ -85,8 +114,14 @@ export function createRobotArm() {
   shoulder.rotation.z = -0.28;
   shoulder.add(createModelMesh([
     cylinder(0.2, 0.2, 0.34, [0, 0, 0], P.metal, [Math.PI / 2, 0, 0], 12),
+    cylinder(0.12, 0.12, 0.05, [0, 0, 0.2], P.metal, [Math.PI / 2, 0, 0], 10),
+    cylinder(0.12, 0.12, 0.05, [0, 0, -0.2], P.metal, [Math.PI / 2, 0, 0], 10),
+    cylinder(0.05, 0.05, 0.02, [0, 0, 0.235], P.brass, [Math.PI / 2, 0, 0], 8),
     box([0.24, 0.82, 0.24], [0, 0.43, 0], P.ivory),
     box([0.08, 0.58, 0.28], [0.15, 0.42, 0], P.body),
+    box([0.3, 0.22, 0.3], [-0.26, 0.12, -0.04], P.bodyDark),
+    cylinder(0.05, 0.05, 0.18, [-0.26, 0.26, -0.04], P.metal, [0, 0, 0], 8),
+    box([0.06, 0.34, 0.2], [0.14, 0.2, 0.1], P.metalDark),
     cylinder(0.035, 0.035, 0.62, [-0.15, 0.42, -0.05], P.cable, [0, 0, 0], 8)
   ], 'upper-arm'));
   group.add(shoulder);
@@ -97,8 +132,11 @@ export function createRobotArm() {
   elbow.rotation.z = 0.62;
   elbow.add(createModelMesh([
     cylinder(0.17, 0.17, 0.3, [0, 0, 0], P.metal, [Math.PI / 2, 0, 0], 12),
+    cylinder(0.09, 0.09, 0.04, [0, 0, 0.17], P.metal, [Math.PI / 2, 0, 0], 10),
+    cylinder(0.09, 0.09, 0.04, [0, 0, -0.17], P.metal, [Math.PI / 2, 0, 0], 10),
     box([0.19, 0.7, 0.2], [0, 0.37, 0], P.ivory),
     box([0.07, 0.5, 0.24], [-0.12, 0.36, 0], P.body),
+    box([0.12, 0.3, 0.16], [-0.12, 0.1, -0.06], P.metalDark),
     cylinder(0.03, 0.03, 0.52, [0.13, 0.36, -0.04], P.cable, [0, 0, 0], 8)
   ], 'forearm'));
   shoulder.add(elbow);
@@ -110,9 +148,13 @@ export function createRobotArm() {
   wrist.rotation.y = 0.2;
   wrist.add(createModelMesh([
     cylinder(0.13, 0.15, 0.2, [0, 0, 0], P.metal, [0, 0, 0], 10),
+    cylinder(0.1, 0.1, 0.04, [0, 0.11, 0], P.brass, [0, 0, 0], 10),
     box([0.26, 0.16, 0.22], [0, 0.16, 0], P.bodyDark),
     box([0.06, 0.24, 0.08], [-0.1, 0.33, 0], P.metal),
-    box([0.06, 0.24, 0.08], [0.1, 0.33, 0], P.metal)
+    box([0.06, 0.24, 0.08], [0.1, 0.33, 0], P.metal),
+    box([0.02, 0.22, 0.06], [-0.1, 0.3, 0.07], P.metalDark),
+    box([0.02, 0.22, 0.06], [0.1, 0.3, 0.07], P.metalDark),
+    box([0.12, 0.04, 0.05], [0, 0.42, 0.07], P.metalDark)
   ], 'gripper'));
   elbow.add(wrist);
 
@@ -134,7 +176,23 @@ export function createAgv() {
     box([0.9, 0.1, 0.12], [0, 0.34, -0.73], P.rubber),
     box([0.66, 0.16, 0.06], [0, 0.48, 0.72], P.panel),
     cylinder(0.035, 0.035, 0.04, [-0.22, 0.49, 0.76], P.brass, [Math.PI / 2, 0, 0], 8),
-    cylinder(0.035, 0.035, 0.04, [0.22, 0.49, 0.76], P.brass, [Math.PI / 2, 0, 0], 8)
+    cylinder(0.035, 0.035, 0.04, [0.22, 0.49, 0.76], P.brass, [Math.PI / 2, 0, 0], 8),
+    box([0.12, 0.14, 0.12], [-0.46, 0.2, 0.64], P.rubber),
+    box([0.12, 0.14, 0.12], [0.46, 0.2, 0.64], P.rubber),
+    box([0.12, 0.14, 0.12], [-0.46, 0.2, -0.64], P.rubber),
+    box([0.12, 0.14, 0.12], [0.46, 0.2, -0.64], P.rubber),
+    cylinder(0.07, 0.07, 0.12, [-0.55, 0.5, 0.3], P.metalDark, [0, 0, Math.PI / 2], 10),
+    cylinder(0.07, 0.07, 0.12, [0.55, 0.5, 0.3], P.metalDark, [0, 0, Math.PI / 2], 10),
+    cylinder(0.05, 0.05, 0.1, [-0.55, 0.5, -0.3], P.metalDark, [0, 0, Math.PI / 2], 8),
+    cylinder(0.05, 0.05, 0.1, [0.55, 0.5, -0.3], P.metalDark, [0, 0, Math.PI / 2], 8),
+    box([0.04, 0.03, 1.1], [-0.44, 0.72, 0], P.metal),
+    box([0.04, 0.03, 1.1], [0.44, 0.72, 0], P.metal),
+    box([0.2, 0.08, 0.02], [0, 0.34, -0.705], P.brass),
+    box([0.58, 0.05, 0.04], [0, 0.58, 0.75], P.metalDark),
+    cylinder(0.02, 0.02, 0.03, [-0.2, 0.58, 0.77], P.glass, [Math.PI / 2, 0, 0], 8),
+    cylinder(0.02, 0.02, 0.03, [0.2, 0.58, 0.77], P.glass, [Math.PI / 2, 0, 0], 8),
+    cylinder(0.012, 0.012, 0.36, [-0.36, 0.84, -0.42], P.metal, [0, 0, 0], 6),
+    box([0.035, 0.035, 0.035], [-0.36, 1.03, -0.42], P.brass)
   ], 'body');
   group.add(body);
 
@@ -142,6 +200,7 @@ export function createAgv() {
   const wheelMaterial = createModelMaterial({ vertexColors: false, color: P.rubber, roughness: 0.9, metalness: 0.05 });
   const wheels = new THREE.InstancedMesh(wheelGeometry, wheelMaterial, 4);
   wheels.name = 'wheels';
+  wheels.castShadow = true;
   const dummy = new THREE.Object3D();
   let wheelIndex = 0;
   for (const x of [-0.53, 0.53]) {
@@ -183,20 +242,36 @@ export function createGateway({ gmc = false } = {}) {
 
   const parts = [
     box([0.92, 0.14, 0.72], [0, 0.07, 0], P.metalDark),
+    box([1.0, 0.035, 0.8], [0, 0.02, 0], P.metal),
     box([0.72, gmc ? 1.55 : 1.28, 0.56], [0, gmc ? 0.86 : 0.72, 0], P.body),
     box([0.78, 0.1, 0.62], [0, gmc ? 1.66 : 1.39, 0], P.metal),
     box([0.46, 0.32, 0.035], [0, gmc ? 1.18 : 0.98, 0.3], P.panel),
     box([0.34, 0.2, 0.02], [0, gmc ? 1.18 : 0.98, 0.325], P.glass),
     box([0.5, 0.16, 0.04], [0, 0.58, 0.3], P.ivory),
+    box([0.36, 0.012, 0.012], [0, 0.75, 0.283], P.metalDark),
+    box([0.36, 0.012, 0.012], [0, 0.82, 0.283], P.metalDark),
+    box([0.36, 0.012, 0.012], [0, 0.89, 0.283], P.metalDark),
+    box([0.02, 0.12, 0.02], [-0.38, 0.86, 0.24], P.metal),
+    box([0.02, 0.12, 0.02], [0.38, 0.86, 0.24], P.metal),
+    box([0.02, 0.26, 0.34], [-0.365, 0.6, 0], P.panel),
+    box([0.02, 0.26, 0.34], [0.365, 0.6, 0], P.panel),
     cylinder(0.035, 0.035, 0.45, [0.24, gmc ? 1.92 : 1.64, -0.12], P.metal, [0, 0, 0], 8),
+    torus(0.07, 0.01, [0.24, gmc ? 1.82 : 1.54, -0.12], P.brass, [Math.PI / 2, 0, 0], 16),
     cylinder(0.055, 0.055, 0.08, [0.24, gmc ? 2.16 : 1.88, -0.12], P.brass, [0, 0, 0], 8),
     box([0.06, 0.5, 0.42], [-0.39, 0.78, 0], P.metalDark),
-    box([0.06, 0.5, 0.42], [0.39, 0.78, 0], P.metalDark)
+    box([0.06, 0.5, 0.42], [0.39, 0.78, 0], P.metalDark),
+    cylinder(0.05, 0.06, 0.08, [-0.44, 0.06, 0.3], P.metal, [0, 0, 0], 8),
+    cylinder(0.05, 0.06, 0.08, [0.44, 0.06, 0.3], P.metal, [0, 0, 0], 8)
   ];
   if (gmc) {
     parts.push(
       torus(0.46, 0.035, [0, 1.7, 0], P.brass, [Math.PI / 2, 0, 0]),
-      cylinder(0.3, 0.36, 0.12, [0, 0.2, 0], P.brass, [0, 0, 0], 12)
+      cylinder(0.3, 0.36, 0.12, [0, 0.2, 0], P.brass, [0, 0, 0], 12),
+      box([0.56, 0.18, 0.02], [0, 0.42, 0.292], P.panel),
+      box([0.56, 0.018, 0.014], [0, 0.47, 0.3], P.metal),
+      box([0.56, 0.018, 0.014], [0, 0.37, 0.3], P.metal),
+      cylinder(0.02, 0.02, 0.9, [-0.44, 1.5, -0.2], P.metal, [0, 0, 0], 6),
+      torus(0.11, 0.012, [-0.44, 1.93, -0.2], P.brass, [Math.PI / 2, 0, 0], 20)
     );
   }
   const body = createModelMesh(parts, 'body');
@@ -223,7 +298,22 @@ export function createSensorCabinet() {
     box([0.28, 0.025, 0.02], [0, 0.42, 0.245], P.metalDark),
     box([0.28, 0.025, 0.02], [0, 0.49, 0.245], P.metalDark),
     box([0.28, 0.025, 0.02], [0, 0.56, 0.245], P.metalDark),
-    box([0.28, 0.025, 0.02], [0, 0.63, 0.245], P.metalDark)
+    box([0.28, 0.025, 0.02], [0, 0.63, 0.245], P.metalDark),
+    box([0.012, 0.02, 0.3], [-0.262, 0.5, 0], P.panel),
+    box([0.012, 0.02, 0.3], [-0.262, 0.58, 0], P.panel),
+    box([0.012, 0.02, 0.3], [-0.262, 0.66, 0], P.panel),
+    box([0.012, 0.02, 0.3], [0.262, 0.5, 0], P.panel),
+    box([0.012, 0.02, 0.3], [0.262, 0.58, 0], P.panel),
+    box([0.012, 0.02, 0.3], [0.262, 0.66, 0], P.panel),
+    cylinder(0.012, 0.012, 0.09, [0.245, 0.45, 0.242], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.09, [0.245, 0.9, 0.242], P.metal, [0, 0, 0], 6),
+    box([0.18, 0.05, 0.012], [0.13, 0.84, 0.256], P.ivory),
+    cylinder(0.04, 0.05, 0.06, [0.12, 0.08, 0.24], P.metalDark, [Math.PI / 2, 0, 0], 8),
+    cylinder(0.04, 0.05, 0.06, [-0.12, 0.08, 0.24], P.metalDark, [Math.PI / 2, 0, 0], 8),
+    box([0.2, 0.06, 0.16], [-0.1, 1.3, -0.04], P.metalDark),
+    cylinder(0.02, 0.02, 0.9, [-0.2, 0.9, -0.22], P.cable, [0.1, 0, 0], 6),
+    cylinder(0.035, 0.045, 0.05, [-0.24, 0.025, -0.16], P.metalDark, [0, 0, 0], 8),
+    cylinder(0.035, 0.045, 0.05, [0.24, 0.025, -0.16], P.metalDark, [0, 0, 0], 8)
   ], 'body');
   group.add(body);
   addStatusLight(group, [-0.16, 1.82, -0.08], 0.8);
@@ -237,11 +327,17 @@ export function createSensor() {
 
   const body = createModelMesh([
     box([0.42, 0.08, 0.34], [0, 0.04, 0], P.metalDark),
+    box([0.5, 0.018, 0.4], [0, 0.012, 0], P.metalDark),
     box([0.3, 0.28, 0.24], [0, 0.22, 0], P.body),
     cylinder(0.08, 0.1, 0.34, [0, 0.5, 0], P.metal, [0, 0, 0], 10),
     cylinder(0.11, 0.11, 0.08, [0, 0.7, 0], P.brass, [0, 0, 0], 10),
+    cylinder(0.16, 0.16, 0.018, [0, 0.775, 0], P.metalDark, [0.12, 0, 0], 12),
     cylinder(0.025, 0.025, 0.32, [0.16, 0.24, -0.08], P.cable, [0, 0, -0.18], 8),
-    box([0.16, 0.1, 0.02], [0, 0.24, 0.13], P.glass)
+    box([0.16, 0.1, 0.02], [0, 0.24, 0.13], P.glass),
+    box([0.03, 0.2, 0.03], [-0.13, 0.28, 0.02], P.metal),
+    box([0.03, 0.2, 0.03], [0.13, 0.28, 0.02], P.metal),
+    box([0.3, 0.025, 0.04], [0, 0.185, 0.02], P.metal),
+    cylinder(0.04, 0.05, 0.06, [0.1, 0.06, 0.12], P.metalDark, [Math.PI / 2, 0, 0], 8)
   ], 'body');
   group.add(body);
   addStatusLight(group, [0.1, 0.4, 0.12], 0.65);
@@ -311,6 +407,7 @@ function createConveyor() {
   pallet.name = 'conveyor-pallets';
   pallet.userData.span = CONVEYOR.span;
   pallet.userData.z = CONVEYOR.z;
+  pallet.castShadow = true;
   pallet.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   pallet.frustumCulled = false;
   group.add(createModelMesh(parts, 'conveyor-frame'), pallet);
@@ -398,7 +495,7 @@ function createFactoryEnvironment(definition) {
   for (const z of [-9, -3, 3, 9]) {
     parts.push(box([FACTORY.halfX * 2 - 1, 0.12, 0.12], [0, 5.3, z], P.metalDark));
     for (const x of [-14, -7, 0, 7, 14]) {
-      parts.push(box([1.8, 0.05, 0.24], [x, 5.12, z], P.ivory));
+      parts.push(box([1.8, 0.05, 0.24], [x, 5.12, z], 0x93a19a));
     }
   }
 
@@ -442,6 +539,41 @@ function createFactoryEnvironment(definition) {
     const mastZ = center.z < 0 ? maxZ + 1.6 : minZ - 1.6;
     appendSensorMast(fixtureParts, center.x, mastZ, towardAisle > 0 ? 0 : Math.PI);
     if (domain === 1) appendRectFence(fixtureParts, center);
+  }
+
+  // rear mezzanine catwalk, ceiling cable trays and a duct run for depth
+  parts.push(
+    box([36, 0.12, 1.5], [0, 2.5, -11.6], P.metalDark),
+    box([36, 0.05, 0.06], [0, 2.57, -10.9], P.metal),
+    box([36, 0.05, 0.06], [0, 2.57, -12.3], P.metal)
+  );
+  for (const x of [-16, -8, 0, 8, 16]) {
+    parts.push(box([0.16, 2.5, 0.16], [x, 1.25, -11.6], P.metalDark));
+  }
+  for (let x = -17; x <= 17; x += 2.2) {
+    parts.push(box([0.05, 0.9, 0.05], [x, 3.05, -10.9], P.metal));
+  }
+  parts.push(
+    box([36, 0.045, 0.045], [0, 3.48, -10.9], P.metal),
+    box([36, 0.025, 0.025], [0, 3.2, -10.9], P.metalDark),
+    box([36, 0.02, 0.05], [0, 2.58, -10.86], P.brass)
+  );
+  for (const x of [-14, -7, 0, 7, 14]) {
+    parts.push(box([0.6, 0.05, 0.12], [x, 2.36, -10.95], P.ivory));
+  }
+  for (const z of [-9.6, 9.6]) {
+    parts.push(
+      box([34, 0.05, 0.44], [0, 4.55, z], P.metalDark),
+      box([34, 0.1, 0.03], [0, 4.6, z - 0.22], P.metal),
+      box([34, 0.1, 0.03], [0, 4.6, z + 0.22], P.metal)
+    );
+    for (const x of [-15, -9, -3, 3, 9, 15]) {
+      parts.push(box([0.03, 0.68, 0.03], [x, 4.92, z], P.metalDark));
+    }
+  }
+  parts.push(cylinder(0.24, 0.24, 34, [0, 4.35, -10.7], P.metalDark, [0, 0, Math.PI / 2], 12));
+  for (const x of [-12, -4, 4, 12]) {
+    parts.push(torus(0.27, 0.028, [x, 4.35, -10.7], P.metal, [0, Math.PI / 2, 0], 16));
   }
 
   group.add(createModelMesh(parts, 'factory-floor'), createModelMesh(fixtureParts, 'factory-fixtures'));
@@ -642,6 +774,74 @@ function updateArrivalDemo(demo, delta, assetObjects) {
 }
 
 const conveyorDummy = new THREE.Object3D();
+const jointRootInverse = new THREE.Matrix4();
+const jointWorldMatrix = new THREE.Matrix4();
+
+function createRobotJointRings(robots, definition) {
+  const joints = [];
+  for (const robot of robots) {
+    const parts = robot.object.userData.robot;
+    if (!parts) continue;
+    const domain = robot.object.userData.domain ?? 0;
+    for (const [key, scale] of [['shoulder', 1.12], ['elbow', 1], ['wrist', 0.78]]) {
+      const joint = parts[key];
+      if (!joint) continue;
+      const isWrist = key === 'wrist';
+      const rotation = isWrist
+        ? new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0))
+        : new THREE.Quaternion();
+      const offset = isWrist
+        ? new THREE.Vector3(0, 0.11, 0)
+        : new THREE.Vector3(0, 0, key === 'shoulder' ? 0.19 : 0.16);
+      joints.push({
+        joint,
+        domain,
+        local: new THREE.Matrix4().compose(
+          offset,
+          rotation,
+          new THREE.Vector3(scale, scale, scale)
+        )
+      });
+    }
+  }
+  if (joints.length === 0) return null;
+  const mesh = new THREE.InstancedMesh(
+    new THREE.TorusGeometry(0.2, 0.011, 4, 36),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false
+    }),
+    joints.length
+  );
+  mesh.name = 'robot-joint-rings';
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const white = new THREE.Color(0xffffff);
+  joints.forEach((item, index) => {
+    item.index = index;
+    const color = new THREE.Color(definition.theme.domainColors[item.domain % definition.theme.domainColors.length] || '#9fe8ff');
+    mesh.setColorAt(index, color.lerp(white, 0.3));
+  });
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  return { mesh, joints };
+}
+
+function updateRobotJointRings(root, rings, time) {
+  if (!rings) return;
+  root.updateMatrixWorld(true);
+  jointRootInverse.copy(root.matrixWorld).invert();
+  for (const item of rings.joints) {
+    jointWorldMatrix.multiplyMatrices(jointRootInverse, item.joint.matrixWorld);
+    jointWorldMatrix.multiply(item.local);
+    rings.mesh.setMatrixAt(item.index, jointWorldMatrix);
+  }
+  rings.mesh.instanceMatrix.needsUpdate = true;
+  rings.mesh.material.opacity = 0.42 + (0.5 + 0.5 * Math.sin(time * 2.1)) * 0.24;
+}
 
 function updateConveyor(mesh, time) {
   if (!mesh) return;
@@ -650,6 +850,42 @@ function updateConveyor(mesh, time) {
   for (let index = 0; index < mesh.count; index += 1) {
     const progress = ((time * 0.45 + (index / mesh.count) * span) % span);
     conveyorDummy.position.set(-span / 2 + progress, 0.14, z);
+    conveyorDummy.rotation.set(0, 0, 0);
+    conveyorDummy.updateMatrix();
+    mesh.setMatrixAt(index, conveyorDummy.matrix);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+function createConveyorLightFlow() {
+  const mesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.36, 0.014, 0.06),
+    new THREE.MeshBasicMaterial({
+      color: 0x9fe8ff,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false
+    }),
+    22
+  );
+  mesh.name = 'conveyor-light-flow';
+  mesh.frustumCulled = false;
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return mesh;
+}
+
+function updateConveyorLightFlow(mesh, time) {
+  if (!mesh) return;
+  const span = CONVEYOR.span;
+  for (let index = 0; index < mesh.count; index += 1) {
+    const progress = ((time * 2.2 + (index / mesh.count) * span) % span);
+    conveyorDummy.position.set(
+      -span / 2 + progress,
+      0.168,
+      CONVEYOR.z + (index % 2 === 0 ? -0.34 : 0.34)
+    );
     conveyorDummy.rotation.set(0, 0, 0);
     conveyorDummy.updateMatrix();
     mesh.setMatrixAt(index, conveyorDummy.matrix);
@@ -698,12 +934,31 @@ export function buildIIoTScene(context, definition = context.definition) {
   }
 
   context.assetObjects = assetObjects;
-  root.add(createFactoryEnvironment(definition));
+  for (const asset of definition.scene.assets) {
+    if (asset.kind !== 'sensor' && asset.kind !== 'sensor-cabinet') continue;
+    assetObjects.get(asset.id)?.traverse((object) => {
+      if (object.isMesh) object.castShadow = false;
+    });
+  }
+  const environment = createFactoryEnvironment(definition);
+  environment.traverse((object) => {
+    if (!object.isMesh) return;
+    object.receiveShadow = true;
+    if (object.name.startsWith('factory-floor')) object.castShadow = false;
+  });
+  root.add(environment);
   const conveyorPallets = root.getObjectByName('conveyor-pallets');
   const overlay = createNetworkOverlay(context, definition);
+  hitTargets.push(...overlay.pickTargets);
   const domainRings = overlay.root.getObjectByName('domain-rings');
   if (domainRings) domainRings.visible = false;
   root.add(overlay.root);
+  const instrumentation = createInstrumentation(context, definition);
+  root.add(instrumentation.root);
+  const robotJointRings = createRobotJointRings(robots, definition);
+  if (robotJointRings) root.add(robotJointRings.mesh);
+  const conveyorLightFlow = createConveyorLightFlow();
+  environment.add(conveyorLightFlow);
   const { mesh: statusLights, bindings: lightBindings } = createStatusLights(root, definition, assetObjects);
 
   const defaultStateTarget = definition.scene.assets.find((asset) => asset.role === 'cm' && assetObjects.has(asset.id))
@@ -714,6 +969,8 @@ export function buildIIoTScene(context, definition = context.definition) {
   });
   let quality = 'desktop';
   let actId = 'hero';
+  let twinMode = 'fusion';
+  let spaceVisible = true;
   let selectedAssetId = null;
   let stateTarget = null;
   let stateTargetId = null;
@@ -770,8 +1027,11 @@ export function buildIIoTScene(context, definition = context.definition) {
     updateRobots(robots, time);
     updateAgvs(agvs, time);
     updateConveyor(conveyorPallets, time);
+    updateConveyorLightFlow(conveyorLightFlow, time);
+    updateRobotJointRings(root, robotJointRings, time);
     updateStatusLights(root, statusLights, lightBindings, time, stateTargetId);
     updateArrivalDemo(arrivalDemo, step, assetObjects);
+    instrumentation.update(step, time);
     overlay.update(step, frameState);
   }
 
@@ -801,10 +1061,29 @@ export function buildIIoTScene(context, definition = context.definition) {
     if (disposed) return;
     quality = nextQuality === 'mobile' ? 'mobile' : 'desktop';
     for (const object of lodDetails) object.visible = quality !== 'mobile';
+    overlay.setQuality(quality);
   }
 
   function setIntervals(values) {
     if (!disposed) overlay.setIntervals(values);
+  }
+
+  function setTwinMode(mode) {
+    if (disposed) return twinMode;
+    twinMode = mode === 'spatial' || mode === 'topology' ? mode : 'fusion';
+    environment.visible = spaceVisible && twinMode !== 'topology';
+    overlay.setMode(twinMode);
+    return twinMode;
+  }
+
+  function setLayer(name, visible) {
+    if (disposed) return;
+    if (name === 'space') {
+      spaceVisible = Boolean(visible);
+      environment.visible = spaceVisible && twinMode !== 'topology';
+      return;
+    }
+    overlay.setLayer(name, visible);
   }
 
   function inject(options = {}) {
@@ -834,5 +1113,35 @@ export function buildIIoTScene(context, definition = context.definition) {
 
   updateRobots(robots, 0);
   updateStatusLights(root, statusLights, lightBindings, 0, null);
-  return { root, assetObjects, hitTargets, update, setAct, setSelectedAsset, setQuality, setIntervals, inject, dispose };
+  return {
+    root,
+    assetObjects,
+    hitTargets,
+    update,
+    setAct,
+    setSelectedAsset,
+    setQuality,
+    setIntervals,
+    inject,
+    dispose,
+    setTwinMode,
+    setLayer,
+    setSelectedEdge: (edgeId) => overlay.setSelectedEdge(edgeId),
+    setTopologyDepth: (depth) => overlay.setTopologyDepth(depth),
+    setLinkKindFilter: (kind) => overlay.setLinkKindFilter(kind),
+    setFlowSpeed: (value) => overlay.setFlowSpeed(value),
+    setFlowPaused: (value) => overlay.setFlowPaused(value),
+    traceNodePath: (id) => overlay.traceNodePath(id),
+    clearTrace: () => overlay.clearTrace(),
+    setHistoryHighlight: (payload) => overlay.setHistoryHighlight(payload),
+    clearHistoryHighlight: () => overlay.clearHistoryHighlight(),
+    injectDisturbance: (edgeId, duration) => overlay.injectDisturbance(edgeId, duration),
+    getTwinSummary: () => overlay.getSummary(),
+    getNodeRelations: (id) => overlay.getNodeRelations(id),
+    getNodeHealth: (id) => overlay.getNodeHealth(id),
+    getNodeQuality: (id) => overlay.getNodeQuality(id),
+    getEffectiveState: (id) => overlay.getEffectiveState(id),
+    getNodeAnchor: (id) => overlay.getNodeAnchor(id),
+    getEdgeInfo: (id) => overlay.getEdgeInfo(id)
+  };
 }

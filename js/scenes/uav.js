@@ -9,6 +9,7 @@ import {
   modelPart
 } from '../engine/assets.js';
 import { createNetworkOverlay } from '../engine/NetworkOverlay.js';
+import { createInstrumentation } from '../engine/instrumentation.js';
 
 const TAU = Math.PI * 2;
 const ROTOR_POSITIONS = [
@@ -38,8 +39,11 @@ function sectorAngle(domain) {
 function createRotorGeometry() {
   return mergeModelParts([
     cylinder(0.09, 0.11, 0.08, [0, 0, 0], P.metal, [0, 0, 0], 10),
+    cylinder(0.045, 0.045, 0.03, [0, 0.055, 0], P.brass, [0, 0, 0], 10),
     box([0.82, 0.018, 0.075], [0, 0.045, 0], P.metalDark),
     box([0.075, 0.018, 0.82], [0, 0.045, 0], P.metalDark),
+    box([0.15, 0.024, 0.1], [0.13, 0.046, 0], P.metal),
+    box([0.1, 0.024, 0.15], [0, 0.046, 0.13], P.metal),
     box([0.12, 0.02, 0.085], [0.37, 0.046, 0], P.brass),
     box([0.085, 0.02, 0.12], [0, 0.046, 0.37], P.brass)
   ]);
@@ -50,9 +54,18 @@ function createAirframeParts() {
     box([0.84, 0.22, 0.58], [0, 0, 0], P.body),
     box([0.58, 0.16, 0.44], [0, 0.16, 0], P.metalDark),
     box([0.4, 0.16, 0.34], [0, 0.28, -0.04], P.ivory),
+    box([0.3, 0.06, 0.26], [0, 0.38, 0.02], P.bodyDark, [-0.18, 0, 0]),
+    cylinder(0.06, 0.06, 0.03, [0, 0.42, -0.04], P.metal, [0, 0, 0], 10),
+    torus(0.05, 0.008, [0, 0.437, -0.04], P.brass, [Math.PI / 2, 0, 0], 16),
     box([0.34, 0.12, 0.075], [0, 0.015, 0.325], P.glass),
     box([0.5, 0.035, 0.06], [0, 0.105, 0.31], P.brass),
-    cylinder(0.07, 0.08, 0.12, [0, 0.39, -0.08], P.bodyDark, [0, 0, 0], 8)
+    cylinder(0.07, 0.08, 0.12, [0, 0.39, -0.08], P.bodyDark, [0, 0, 0], 8),
+    box([0.14, 0.12, 0.12], [0, -0.15, 0.22], P.metalDark),
+    cylinder(0.055, 0.055, 0.05, [0, -0.17, 0.29], P.glass, [Math.PI / 2, 0, 0], 10),
+    cylinder(0.028, 0.028, 0.02, [0, -0.17, 0.317], P.brass, [Math.PI / 2, 0, 0], 8),
+    box([0.5, 0.02, 0.36], [0, -0.115, 0], P.metalDark),
+    cylinder(0.008, 0.008, 0.22, [-0.33, 0.3, -0.2], P.metal, [0, 0, 0.2], 5),
+    box([0.03, 0.03, 0.03], [-0.35, 0.41, -0.21], P.brass)
   ];
 
   ROTOR_POSITIONS.forEach(([x, , z]) => {
@@ -60,13 +73,19 @@ function createAirframeParts() {
     const angle = Math.atan2(x, z);
     parts.push(
       box([0.11, 0.085, length], [x / 2, 0.025, z / 2], P.metalDark, [0, angle, 0]),
-      cylinder(0.1, 0.12, 0.16, [x, 0.06, z], P.metal, [0, 0, 0], 10)
+      cylinder(0.1, 0.12, 0.16, [x, 0.06, z], P.metal, [0, 0, 0], 10),
+      torus(0.125, 0.01, [x, 0.14, z], P.brass, [Math.PI / 2, 0, 0], 16),
+      box([0.18, 0.03, 0.06], [x * 0.82, 0.05, z * 0.82], P.metal, [0, angle, 0])
     );
   });
 
   parts.push(
     box([0.055, 0.055, 0.82], [-0.34, -0.33, 0], P.metal),
     box([0.055, 0.055, 0.82], [0.34, -0.33, 0], P.metal),
+    cylinder(0.03, 0.03, 0.1, [-0.34, -0.27, 0.37], P.metalDark, [0.6, 0, 0], 8),
+    cylinder(0.03, 0.03, 0.1, [-0.34, -0.27, -0.37], P.metalDark, [0.6, 0, 0], 8),
+    cylinder(0.03, 0.03, 0.1, [0.34, -0.27, 0.37], P.metalDark, [0.6, 0, 0], 8),
+    cylinder(0.03, 0.03, 0.1, [0.34, -0.27, -0.37], P.metalDark, [0.6, 0, 0], 8),
     box([0.05, 0.28, 0.05], [-0.25, -0.19, -0.24], P.metalDark, [0, 0, -0.28]),
     box([0.05, 0.28, 0.05], [0.25, -0.19, -0.24], P.metalDark, [0, 0, 0.28]),
     box([0.05, 0.28, 0.05], [-0.25, -0.19, 0.24], P.metalDark, [0, 0, 0.28]),
@@ -157,6 +176,10 @@ function createGroundStation() {
 
   group.add(createModelMesh([
     cylinder(1.0, 1.08, 0.12, [0, 0.06, 0], P.metalDark, [0, 0, 0], 24),
+    cylinder(0.08, 0.1, 0.08, [-0.8, 0.04, 0.6], P.metal, [0, 0, 0], 8),
+    cylinder(0.08, 0.1, 0.08, [0.8, 0.04, 0.6], P.metal, [0, 0, 0], 8),
+    cylinder(0.08, 0.1, 0.08, [-0.8, 0.04, -0.6], P.metal, [0, 0, 0], 8),
+    cylinder(0.08, 0.1, 0.08, [0.8, 0.04, -0.6], P.metal, [0, 0, 0], 8),
     box([1.18, 0.72, 0.72], [0, 0.48, 0], P.body),
     box([1.24, 0.08, 0.78], [0, 0.88, 0], P.metal),
     box([0.98, 0.12, 0.56], [0, 0.96, 0.34], P.metalDark, [-0.28, 0, 0]),
@@ -164,6 +187,14 @@ function createGroundStation() {
     box([0.5, 0.24, 0.025], [0, 1.14, 0.47], P.glass, [-0.28, 0, 0]),
     box([0.28, 0.42, 0.5], [-0.76, 0.52, -0.04], P.bodyDark),
     box([0.28, 0.42, 0.5], [0.76, 0.52, -0.04], P.bodyDark),
+    box([0.5, 0.2, 0.06], [0, 0.32, -0.4], P.panel),
+    box([0.44, 0.012, 0.012], [0, 0.26, -0.434], P.metalDark),
+    box([0.44, 0.012, 0.012], [0, 0.3, -0.434], P.metalDark),
+    box([0.44, 0.012, 0.012], [0, 0.34, -0.434], P.metalDark),
+    cylinder(0.13, 0.13, 0.12, [0.6, 0.26, 0.3], P.metalDark, [Math.PI / 2, 0, 0], 12),
+    cylinder(0.16, 0.16, 0.02, [0.6, 0.26, 0.37], P.brass, [Math.PI / 2, 0, 0], 12),
+    box([0.5, 0.025, 0.025], [-0.36, 1.86, -0.16], P.metal),
+    box([0.5, 0.025, 0.025], [-0.36, 2.1, -0.16], P.metal),
     cylinder(0.045, 0.055, 1.05, [-0.36, 1.43, -0.16], P.metal, [0, 0, 0], 8),
     cylinder(0.025, 0.025, 1.15, [0.43, 1.47, -0.2], P.metal, [0, 0, 0], 8),
     cylinder(0.055, 0.055, 0.1, [0.43, 2.08, -0.2], P.brass, [0, 0, 0], 8),
@@ -210,7 +241,18 @@ function createSatellite() {
     torus(0.19, 0.018, [0, -0.73, 0], P.brass, [Math.PI / 2, 0, 0], 20),
     box([0.06, 0.1, 0.62], [0.18, 0.62, 0], P.metalDark),
     box([0.05, 0.55, 0.05], [-0.46, 0.8, -0.28], P.metal),
-    cylinder(0.035, 0.035, 0.18, [-0.46, 1.12, -0.28], P.brass, [0, 0, 0], 8)
+    cylinder(0.035, 0.035, 0.18, [-0.46, 1.12, -0.28], P.brass, [0, 0, 0], 8),
+    box([0.03, 0.7, 0.02], [-0.2, 0, 0.48], P.metalDark),
+    box([0.03, 0.7, 0.02], [0, 0, 0.48], P.metalDark),
+    box([0.03, 0.7, 0.02], [0.2, 0, 0.48], P.metalDark),
+    cylinder(0.03, 0.07, 0.1, [-0.42, -0.42, 0.32], P.metalDark, [0, 0, 0], 8),
+    cylinder(0.03, 0.07, 0.1, [0.42, -0.42, 0.32], P.metalDark, [0, 0, 0], 8),
+    cylinder(0.03, 0.07, 0.1, [-0.42, -0.42, -0.32], P.metalDark, [0, 0, 0], 8),
+    cylinder(0.03, 0.07, 0.1, [0.42, -0.42, -0.32], P.metalDark, [0, 0, 0], 8),
+    cylinder(0.06, 0.06, 0.12, [0.3, 0.58, -0.3], P.metal, [0, 0, 0], 8),
+    cylinder(0.04, 0.04, 0.03, [0.3, 0.65, -0.3], P.glass, [0, 0, 0], 8),
+    cylinder(0.06, 0.06, 0.12, [-0.1, 0.58, -0.3], P.metal, [0, 0, 0], 8),
+    cylinder(0.04, 0.04, 0.03, [-0.1, 0.65, -0.3], P.glass, [0, 0, 0], 8)
   ];
 
   for (const side of [-1, 1]) {
@@ -447,6 +489,92 @@ function createAirspaceEnvironment() {
   grid.material.opacity = 0.28;
   grid.material.depthWrite = false;
   group.add(grid);
+
+  const altitudePositions = [];
+  for (const [y, radius] of [[1.6, 14.6], [3.1, 14.6]]) {
+    const segments = 96;
+    for (let index = 0; index < segments; index += 1) {
+      const a = (index / segments) * TAU;
+      const b = ((index + 1) / segments) * TAU;
+      altitudePositions.push(
+        Math.cos(a) * radius, y, Math.sin(a) * radius,
+        Math.cos(b) * radius, y, Math.sin(b) * radius
+      );
+    }
+    for (let index = 0; index < 8; index += 1) {
+      const angle = (index / 8) * TAU;
+      altitudePositions.push(
+        Math.cos(angle) * radius, y, Math.sin(angle) * radius,
+        Math.cos(angle) * (radius + 0.7), y, Math.sin(angle) * (radius + 0.7)
+      );
+    }
+  }
+  const altitudeGeometry = new THREE.BufferGeometry();
+  altitudeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(altitudePositions, 3));
+  const altitudeRings = new THREE.LineSegments(
+    altitudeGeometry,
+    new THREE.LineBasicMaterial({
+      color: 0x9fe8ff,
+      transparent: true,
+      opacity: 0.1,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  altitudeRings.name = 'altitude-rings';
+  group.add(altitudeRings);
+  return group;
+}
+
+function createDistantFarm() {
+  const group = new THREE.Group();
+  group.name = 'distant-farm';
+  const apron = new THREE.Mesh(
+    new THREE.RingGeometry(14.8, 27, 64),
+    new THREE.MeshBasicMaterial({ color: 0x020907, transparent: true, opacity: 0.85, depthWrite: false })
+  );
+  apron.name = 'distant-ground';
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.y = -0.22;
+  group.add(apron);
+
+  const siloParts = [];
+  for (const [x, z, scale] of [[15.4, -11.6, 0.9], [18.2, -9.6, 0.7]]) {
+    siloParts.push(
+      cylinder(1.1 * scale, 1.2 * scale, 3.2 * scale, [x, 1.6 * scale, z], P.body, [0, 0, 0], 18),
+      cylinder(1.22 * scale, 1.22 * scale, 0.1, [x, 0.06, z], P.metalDark, [0, 0, 0], 18),
+      torus(1.12 * scale, 0.025, [x, 2.4 * scale, z], P.metalDark, [Math.PI / 2, 0, 0], 18),
+      modelPart(
+        new THREE.SphereGeometry(1.1 * scale, 16, 8, 0, TAU, 0, Math.PI / 2),
+        P.metal,
+        [x, 3.2 * scale, z]
+      ),
+      box([0.06, 2.6 * scale, 0.06], [x + 1.18 * scale, 1.5 * scale, z], P.metalDark)
+    );
+    for (let rung = 0; rung < 6; rung += 1) {
+      siloParts.push(box([0.34, 0.025, 0.03], [x + 1.0 * scale, 0.6 + rung * 0.42, z], P.metal));
+    }
+  }
+  group.add(createModelMesh(siloParts, 'farm-silos'));
+
+  const towerParts = [
+    box([0.09, 5.1, 0.09], [-1.15, 2.55, -1.15], P.metalDark, [0, 0, 0.1]),
+    box([0.09, 5.1, 0.09], [1.15, 2.55, -1.15], P.metalDark, [0, 0, -0.1]),
+    box([0.09, 5.1, 0.09], [-1.15, 2.55, 1.15], P.metalDark, [0, 0, 0.1]),
+    box([0.09, 5.1, 0.09], [1.15, 2.55, 1.15], P.metalDark, [0, 0, -0.1]),
+    box([2.4, 0.05, 0.05], [0, 2.2, -1.15], P.metalDark),
+    box([2.4, 0.05, 0.05], [0, 2.2, 1.15], P.metalDark),
+    cylinder(1.5, 1.5, 2.2, [0, 6.1, 0], P.ivory, [0, 0, 0], 20),
+    torus(1.5, 0.045, [0, 5.15, 0], P.metalDark, [Math.PI / 2, 0, 0], 20),
+    torus(1.5, 0.045, [0, 7.05, 0], P.metalDark, [Math.PI / 2, 0, 0], 20),
+    cylinder(0.32, 1.35, 0.55, [0, 7.45, 0], P.metalDark, [0, 0, 0], 18),
+    cylinder(0.03, 0.03, 1.2, [0, 8.2, 0], P.metal, [0, 0, 0], 6)
+  ];
+  const tower = new THREE.Group();
+  tower.add(createModelMesh(towerParts, 'water-tower'));
+  tower.position.set(-21, 0, -13);
+  tower.scale.setScalar(0.8);
+  group.add(tower);
   return group;
 }
 
@@ -587,6 +715,47 @@ function createRotorInstances(bindings) {
   return mesh;
 }
 
+function createRotorBlurTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const gradient = context.createRadialGradient(48, 48, 0, 48, 48, 48);
+  gradient.addColorStop(0, 'rgba(255,255,255,0)');
+  gradient.addColorStop(0.3, 'rgba(255,255,255,0.03)');
+  gradient.addColorStop(0.44, 'rgba(255,255,255,0.3)');
+  gradient.addColorStop(0.62, 'rgba(255,255,255,0.08)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 96, 96);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function createRotorBlur(bindings, texture) {
+  const geometry = new THREE.PlaneGeometry(1, 1);
+  geometry.rotateX(-Math.PI / 2);
+  const mesh = new THREE.InstancedMesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      color: 0xbfe8e2,
+      transparent: true,
+      opacity: 0.27,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      toneMapped: false
+    }),
+    bindings.length
+  );
+  mesh.name = 'rotor-blur';
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 function createNavigationLights(bindings) {
   const mesh = new THREE.InstancedMesh(
     new THREE.SphereGeometry(0.07, 8, 6),
@@ -644,6 +813,12 @@ function createDegradedLink() {
 
 const rootInverse = new THREE.Matrix4();
 const instanceMatrix = new THREE.Matrix4();
+const blurMatrix = new THREE.Matrix4();
+const blurLocal = new THREE.Matrix4().compose(
+  new THREE.Vector3(0, 0.05, 0),
+  new THREE.Quaternion(),
+  new THREE.Vector3(2.1, 1, 2.1)
+);
 const lightDummy = new THREE.Object3D();
 const beaconDummy = new THREE.Object3D();
 const lightPosition = new THREE.Vector3();
@@ -652,15 +827,20 @@ const lightColor = new THREE.Color();
 const linkStart = new THREE.Vector3();
 const linkEnd = new THREE.Vector3();
 
-function updateInstancedParts(root, rotorInstances, rotorBindings, navigationLights, navigationBindings, time, stateActive) {
+function updateInstancedParts(root, rotorInstances, rotorBlur, rotorBindings, navigationLights, navigationBindings, time, stateActive) {
   root.updateMatrixWorld(true);
   rootInverse.copy(root.matrixWorld).invert();
 
   rotorBindings.forEach((rotor, index) => {
     instanceMatrix.multiplyMatrices(rootInverse, rotor.matrixWorld);
     rotorInstances.setMatrixAt(index, instanceMatrix);
+    if (rotorBlur) {
+      blurMatrix.multiplyMatrices(instanceMatrix, blurLocal);
+      rotorBlur.setMatrixAt(index, blurMatrix);
+    }
   });
   rotorInstances.instanceMatrix.needsUpdate = true;
+  if (rotorBlur) rotorBlur.instanceMatrix.needsUpdate = true;
 
   navigationBindings.forEach((binding, index) => {
     binding.marker.getWorldPosition(lightPosition);
@@ -805,25 +985,46 @@ export function buildUavScene(context, definition = context?.definition) {
   const gcsUplink = createGcsUplink(definition, assetObjects);
   root.add(gcsUplink.group);
   const airspace = createAirspaceEnvironment();
+  const distantFarm = createDistantFarm();
   const landingPads = createLandingPads(definition);
   const formationSectors = createFormationSectors(definition);
   const agricultureField = createAgricultureField(definition);
   const flightArcs = createFlightArcs(definition);
   const windVectors = createWindVectors();
   const spray = createSprayMist(definition);
-  root.add(airspace, landingPads, formationSectors, agricultureField, flightArcs, windVectors, spray.points, spray.cones);
+  airspace.traverse((object) => {
+    if (!object.isMesh) return;
+    object.receiveShadow = true;
+    object.castShadow = false;
+  });
+  agricultureField.traverse((object) => {
+    if (!object.isMesh) return;
+    object.receiveShadow = true;
+    object.castShadow = false;
+  });
+  root.add(airspace, distantFarm, landingPads, formationSectors, agricultureField, flightArcs, windVectors, spray.points, spray.cones);
 
   buildContext.assetObjects = assetObjects;
+  for (const asset of definition.scene.assets) {
+    if (asset.kind !== 'quadrotor') continue;
+    assetObjects.get(asset.id)?.traverse((object) => {
+      if (object.isMesh) object.castShadow = false;
+    });
+  }
   const overlay = createNetworkOverlay(buildContext, definition);
+  hitTargets.push(...overlay.pickTargets);
   const domainRings = overlay.root.getObjectByName('domain-rings');
   const temperatureWave = overlay.root.getObjectByName('temperature-wave');
   if (domainRings) domainRings.visible = false;
   if (temperatureWave) temperatureWave.visible = false;
   root.add(overlay.root);
+  const instrumentation = createInstrumentation(buildContext, definition);
+  root.add(instrumentation.root);
 
   const rotorInstances = createRotorInstances(rotorBindings);
+  const rotorBlur = createRotorBlur(rotorBindings, createRotorBlurTexture());
   const navigationLights = createNavigationLights(navigationBindings);
-  root.add(rotorInstances, navigationLights);
+  root.add(rotorInstances, rotorBlur, navigationLights);
 
   const degradedUav = definition.scene.assets.find((asset) => asset.kind === 'quadrotor' && asset.state === 'degraded');
   const isolatedUav = definition.scene.assets.find((asset) => asset.kind === 'quadrotor' && asset.state === 'isolated');
@@ -947,12 +1148,14 @@ export function buildUavScene(context, definition = context?.definition) {
     updateInstancedParts(
       root,
       rotorInstances,
+      rotorBlur,
       rotorBindings,
       navigationLights,
       navigationBindings,
       time,
       stateActive
     );
+    instrumentation.update(step, time);
 
     stateBeacons.visible = stateActive && stateAssets.length > 0;
     if (stateBeacons.visible) {
@@ -1040,5 +1243,37 @@ export function buildUavScene(context, definition = context?.definition) {
   }
 
   update(0, { actId: 'hero', time: 0 });
-  return { root, assetObjects, hitTargets, update, setAct, setMissionMode, getMissionMode, getMissionPhase, setSelectedAsset, setIntervals, dispose };
+  return {
+    root,
+    assetObjects,
+    hitTargets,
+    update,
+    setAct,
+    setMissionMode,
+    getMissionMode,
+    getMissionPhase,
+    setSelectedAsset,
+    setIntervals,
+    dispose,
+    setTwinMode: (mode) => overlay.setMode(mode),
+    setLayer: (name, visible) => overlay.setLayer(name, visible),
+    setSelectedEdge: (edgeId) => overlay.setSelectedEdge(edgeId),
+    setTopologyDepth: (depth) => overlay.setTopologyDepth(depth),
+    setLinkKindFilter: (kind) => overlay.setLinkKindFilter(kind),
+    setFlowSpeed: (value) => overlay.setFlowSpeed(value),
+    setFlowPaused: (value) => overlay.setFlowPaused(value),
+    setQuality: (value) => overlay.setQuality(value),
+    traceNodePath: (id) => overlay.traceNodePath(id),
+    clearTrace: () => overlay.clearTrace(),
+    setHistoryHighlight: (payload) => overlay.setHistoryHighlight(payload),
+    clearHistoryHighlight: () => overlay.clearHistoryHighlight(),
+    injectDisturbance: (edgeId, duration) => overlay.injectDisturbance(edgeId, duration),
+    getTwinSummary: () => overlay.getSummary(),
+    getNodeRelations: (id) => overlay.getNodeRelations(id),
+    getNodeHealth: (id) => overlay.getNodeHealth(id),
+    getNodeQuality: (id) => overlay.getNodeQuality(id),
+    getEffectiveState: (id) => overlay.getEffectiveState(id),
+    getNodeAnchor: (id) => overlay.getNodeAnchor(id),
+    getEdgeInfo: (id) => overlay.getEdgeInfo(id)
+  };
 }

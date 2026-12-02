@@ -5,6 +5,7 @@ import { maritimeScenario } from '../data/maritime.js';
 import { validateScenario } from '../data/schema.js';
 import { renderOverview, renderScenario, setActiveAct, el } from './ui/render.js';
 import { mountAssetSelector, showTelemetry, hideTelemetry, setAssetPanelOpen } from './ui/telemetry.js';
+import { mountTwinConsole } from './ui/console.js';
 import { ObservatoryEngine } from './engine/ObservatoryEngine.js';
 import { buildIIoTScene } from './scenes/iiot.js';
 
@@ -54,6 +55,7 @@ let currentDefinition = null;
 let currentScenarioId = null;
 let currentActId = 'hero';
 let widgetCleanups = [];
+let twinConsole = null;
 let previewTimer = null;
 let previewRequest = 0;
 let routeToken = 0;
@@ -174,6 +176,10 @@ function cleanupRoute() {
   }
   for (const cleanup of widgetCleanups.splice(0)) cleanup();
   hideTelemetry();
+  if (twinConsole) {
+    twinConsole.cleanup();
+    twinConsole = null;
+  }
   document.querySelector('#telemetryPanel')?.remove();
   const sheet = document.querySelector('#telemetrySheet');
   if (sheet) {
@@ -279,15 +285,33 @@ function handleAssetSelection(id, asset, definition = currentDefinition) {
   engine.selectAsset(assetId);
   if (currentView !== 'scenario') {
     hideTelemetry();
+    twinConsole?.setSelected(null);
     return;
   }
   const resolved = asset || (assetId
     ? definition?.scene.assets.find((item) => item.id === assetId) || null
     : null);
+  const relations = resolved ? engine.getNodeRelations?.(resolved.id) ?? null : null;
   showTelemetry(resolved || null, definition || currentDefinition, {
-    getAssetState: (candidate) => engine.getAssetState(candidate),
-    getAssetPose: (candidate) => engine.getAssetPose(candidate.id)
+    getAssetState: (candidate) => engine.getEffectiveAssetState(candidate),
+    getAssetPose: (candidate) => engine.getAssetPose(candidate.id),
+    getLinkQuality: (candidate) => engine.getNodeQuality?.(candidate.id) ?? null,
+    relations,
+    onDepthChange: (depth) => {
+      engine.setTopologyDepth(depth);
+      if (resolved) handleAssetSelection(resolved.id, resolved, definition);
+      announceRoute(`拓扑展开层级 L${depth}`);
+    },
+    onTrace: () => {
+      if (!resolved) return;
+      engine.traceAssetPath(resolved.id);
+      announceRoute(`已追踪 ${resolved.id} 的上游同步链`);
+    },
+    onFocus: () => {
+      if (resolved) engine.focusAsset(resolved.id);
+    }
   });
+  twinConsole?.setSelected(assetId);
 }
 
 function renderHover(asset, point) {
@@ -298,11 +322,14 @@ function renderHover(asset, point) {
     return;
   }
   const domain = Number.isFinite(asset.domain) ? `D${asset.domain + 1}` : '—';
+  const health = engine.getNodeHealth?.(asset.id);
+  const quality = engine.getNodeQuality?.(asset.id);
   tooltip.replaceChildren(
     el('span', 'tip-id', asset.id),
-    el('span', 'tip-domain', `${domain} · ${asset.role.toUpperCase()} · ${asset.state}`),
+    el('span', 'tip-domain', `${domain} · ${asset.role.toUpperCase()} · ${engine.getEffectiveAssetState(asset)}`),
     el('span', 'tip-row', `钟差 ${asset.telemetry?.clockOffset ?? '—'}`),
-    el('span', 'tip-row', `链路 ${asset.telemetry?.linkQuality ?? '—'}`)
+    el('span', 'tip-row', `链路 ${quality != null ? `${Math.round(quality)}%` : asset.telemetry?.linkQuality ?? '—'}`),
+    el('span', 'tip-row', `健康 ${health ?? '—'}`)
   );
   tooltip.hidden = false;
   tooltip.classList.add('is-visible');
@@ -397,7 +424,7 @@ function renderControls() {
   orbit.addEventListener('click', () => {
     const active = engine.setOrbitMode(!engine.getOrbitMode());
     syncOrbitButton(active);
-    announceRoute(active ? '自由浏览：拖拽环绕，滚轮缩放' : '固定机位浏览');
+    announceRoute(active ? '自由浏览：拖拽环绕，Shift 或中键拖拽平移，滚轮缩放' : '固定机位浏览');
   });
 
   const pauseIcon = svgIcon('g', { class: 'icon-pause' });
@@ -565,6 +592,16 @@ async function navigate() {
       );
       if (cleanup) widgetCleanups.push(cleanup);
       renderControls();
+      twinConsole?.cleanup();
+      twinConsole = mountTwinConsole({
+        engine,
+        definition,
+        announce: announceRoute,
+        onSelectAsset: (id) => {
+          const asset = definition.scene.assets.find((item) => item.id === id) || null;
+          handleAssetSelection(id, asset, definition);
+        }
+      });
       scrollToAct(actId);
       const act = definition.acts.find((item) => item.id === actId);
       announceRoute(`${definition.name}：${act?.navLabel ?? '总览'}`);

@@ -32,6 +32,42 @@ function createGlowTexture() {
   return texture;
 }
 
+function createStudioEnvironment(renderer) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const sky = context.createLinearGradient(0, 0, 0, 256);
+  sky.addColorStop(0, '#6f948c');
+  sky.addColorStop(0.42, '#223a37');
+  sky.addColorStop(0.62, '#0c1817');
+  sky.addColorStop(1, '#030807');
+  context.fillStyle = sky;
+  context.fillRect(0, 0, 512, 256);
+
+  const blob = (x, y, radius, color) => {
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, color);
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    context.fillStyle = gradient;
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  };
+  blob(120, 46, 96, 'rgba(255,246,225,0.85)');
+  blob(360, 80, 120, 'rgba(159,232,255,0.55)');
+  blob(280, 170, 110, 'rgba(216,162,90,0.28)');
+  blob(40, 120, 70, 'rgba(134,183,255,0.22)');
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const environment = pmrem.fromEquirectangular(texture).texture;
+  texture.dispose();
+  pmrem.dispose();
+  return environment;
+}
+
 /**
  * @typedef {Object} EngineFrameState
  * @property {string} actId
@@ -71,6 +107,7 @@ export class ObservatoryEngine {
     this.options = options;
     this.onSelect = options.onSelect;
     this.onHover = options.onHover;
+    this.onEdgeSelect = options.onEdgeSelect || null;
     this.disposed = false;
     this.available = false;
     this.error = null;
@@ -81,6 +118,7 @@ export class ObservatoryEngine {
     this.paused = false;
     this.missionActive = false;
     this.selectedAssetId = null;
+    this.selectedEdgeId = null;
     this.hoveredAssetId = null;
     this.assetStates = new Map();
     this.quality = getQualityForViewport(viewportWidth());
@@ -99,6 +137,9 @@ export class ObservatoryEngine {
     this.firstFrame = true;
     this.reducedMotion = false;
     this.mediaQueryCleanup = null;
+    this.poseOverride = null;
+    this.holdView = false;
+    this.twinMode = 'fusion';
     this.animate = this.animate.bind(this);
 
     let renderer;
@@ -119,11 +160,22 @@ export class ObservatoryEngine {
     this.available = true;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0x04100f, 19, 46);
+    this.scene.fog = new THREE.Fog(0x04100f, 20, 54);
     this.scene.add(createEngineLighting());
+    this.environmentMap = createStudioEnvironment(renderer);
+    if (this.environmentMap) {
+      this.scene.environment = this.environmentMap;
+      this.scene.environmentIntensity = 0.62;
+    }
+    const keyLight = this.scene.getObjectByName('key-light');
+    if (keyLight) {
+      keyLight.target.position.set(0, 1.4, 0);
+      this.scene.add(keyLight.target);
+    }
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
     this.clock = new THREE.Clock();
     this.raycaster = new THREE.Raycaster();
@@ -136,10 +188,15 @@ export class ObservatoryEngine {
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.orbitZoom = 1;
+    this.orbitPan = new THREE.Vector3();
+    this.panning = false;
     this.orbitOffset = new THREE.Vector3();
     this.orbitSpherical = new THREE.Spherical();
+    this.panRight = new THREE.Vector3();
+    this.panUp = new THREE.Vector3();
     this.camera.position.copy(this.cameraPosition);
     this.camera.lookAt(this.cameraLookAt);
+    this.glowTime = 0;
 
     this.glowTexture = createGlowTexture();
     this.sharedTextures = new Set([this.glowTexture]);
@@ -152,16 +209,36 @@ export class ObservatoryEngine {
       assetObjects: new Map(),
       setAssetState: (id, state) => this.setAssetState(id, state),
       getAssetState: (asset) => this.getAssetState(asset),
+      getEffectiveState: (asset) => this.getEffectiveAssetState(asset),
       getReducedMotion: () => this.reducedMotion,
       definition: null
     };
 
-    this.highlight = new THREE.BoxHelper(new THREE.Group(), 0xf0c987);
-    this.highlight.visible = false;
-    this.highlight.material.depthTest = false;
-    this.highlight.material.transparent = true;
-    this.highlight.material.opacity = 0.85;
-    this.scene.add(this.highlight);
+    this.glowMaterials = {
+      hover: new THREE.MeshBasicMaterial({
+        color: 0xd9a45b,
+        transparent: true,
+        opacity: 0.1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.BackSide,
+        toneMapped: false
+      }),
+      selected: new THREE.MeshBasicMaterial({
+        color: 0x9fe8ff,
+        transparent: true,
+        opacity: 0.26,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.BackSide,
+        toneMapped: false
+      })
+    };
+    this.glowMaterials.hover.userData.preserve = true;
+    this.glowMaterials.selected.userData.preserve = true;
+    this.hoverGlow = { assetId: null, meshes: [] };
+    this.selectedGlow = { assetId: null, meshes: [] };
+    this.applyQualitySettings();
 
     this.handlePointerDown = this.onPointerDown.bind(this);
     this.handlePointerMove = this.onPointerMove.bind(this);
@@ -229,7 +306,10 @@ export class ObservatoryEngine {
     this.resetClock();
     for (const asset of definition.scene.assets) this.assetStates.set(asset.id, asset.state);
     this.selectedAssetId = null;
+    this.selectedEdgeId = null;
     this.hoveredAssetId = null;
+    this.poseOverride = null;
+    this.holdView = false;
     this.firstFrame = true;
     this.quality = getQualityForViewport(viewportWidth());
     this.adapter?.setQuality?.(this.quality);
@@ -244,7 +324,12 @@ export class ObservatoryEngine {
   }
 
   setAct(actId) {
-    if (this.frameState.actId !== actId) this.dragTarget = 0;
+    if (this.frameState.actId !== actId) {
+      this.dragTarget = 0;
+      this.poseOverride = null;
+      this.holdView = false;
+      this.orbitPan.set(0, 0, 0);
+    }
     this.frameState.actId = actId;
     this.adapter?.setAct(actId);
     this.updateCameraPose(this.preview || this.reducedMotion);
@@ -288,10 +373,162 @@ export class ObservatoryEngine {
   }
 
   selectAsset(id) {
-    this.selectedAssetId = id;
+    this.selectedAssetId = id || null;
+    if (id) this.selectedEdgeId = null;
     if (this.canvas?.dataset) this.canvas.dataset.selectedAsset = id || '';
     this.adapter?.setSelectedAsset?.(id || null);
     this.invalidate();
+  }
+
+  selectEdge(edgeId) {
+    this.selectedEdgeId = edgeId || null;
+    this.selectedAssetId = null;
+    this.adapter?.setSelectedAsset?.(null);
+    this.adapter?.setSelectedEdge?.(edgeId || null);
+    if (this.canvas?.dataset) {
+      this.canvas.dataset.selectedAsset = '';
+      this.canvas.dataset.selectedEdge = edgeId || '';
+    }
+    this.invalidate();
+  }
+
+  getSelectedEdge() {
+    return this.selectedEdgeId ? this.adapter?.getEdgeInfo?.(this.selectedEdgeId) || null : null;
+  }
+
+  focusAsset(id) {
+    const target = this.getNodeWorldPosition(id);
+    if (!target) return false;
+    const direction = new THREE.Vector3(0.55, 0.48, 1).normalize();
+    const distance = 11.5;
+    target.y += 0.4;
+    const position = target.clone().add(direction.multiplyScalar(distance));
+    position.y = Math.max(position.y, target.y + 3.4);
+    this.poseOverride = {
+      p: [position.x, position.y, position.z],
+      l: [target.x, target.y, target.z]
+    };
+    this.holdView = true;
+    this.updateCameraPose(false);
+    this.invalidate();
+    return true;
+  }
+
+  getNodeWorldPosition(id) {
+    const anchor = this.adapter?.getNodeAnchor?.(id);
+    if (Array.isArray(anchor) && this.adapter?.root) {
+      const point = new THREE.Vector3().fromArray(anchor);
+      return this.adapter.root.localToWorld(point);
+    }
+    const object = this.adapter?.assetObjects?.get(id);
+    if (!object) return null;
+    const point = new THREE.Vector3();
+    object.getWorldPosition(point);
+    point.y += 1.2;
+    return point;
+  }
+
+  projectNode(id) {
+    if (!this.camera || !this.adapter?.root) return null;
+    const world = this.getNodeWorldPosition(id);
+    if (!world || !this.canvas) return null;
+    const projected = world.clone().project(this.camera);
+    if (projected.z > 1 || projected.z < -1) return null;
+    const bounds = this.canvas.getBoundingClientRect();
+    return {
+      x: bounds.left + (projected.x * 0.5 + 0.5) * bounds.width,
+      y: bounds.top + (-projected.y * 0.5 + 0.5) * bounds.height,
+      visible: projected.x > -1.05 && projected.x < 1.05 && projected.y > -1.05 && projected.y < 1.05 && projected.z < 1
+    };
+  }
+
+  setTwinMode(mode) {
+    this.twinMode = mode === 'spatial' || mode === 'topology' ? mode : 'fusion';
+    this.adapter?.setTwinMode?.(this.twinMode);
+    this.invalidate();
+    return this.twinMode;
+  }
+
+  setTwinLayer(name, visible) {
+    this.adapter?.setLayer?.(name, Boolean(visible));
+    this.invalidate();
+  }
+
+  setFlowSpeed(multiplier) {
+    const applied = this.adapter?.setFlowSpeed?.(multiplier) ?? multiplier;
+    this.invalidate();
+    return applied;
+  }
+
+  setFlowPaused(paused) {
+    const applied = this.adapter?.setFlowPaused?.(Boolean(paused)) ?? Boolean(paused);
+    this.invalidate();
+    return applied;
+  }
+
+  setTopologyDepth(depth) {
+    const applied = this.adapter?.setTopologyDepth?.(depth) ?? depth;
+    if (this.selectedAssetId) this.adapter?.setSelectedAsset?.(this.selectedAssetId);
+    this.invalidate();
+    return applied;
+  }
+
+  setLinkKindFilter(kind) {
+    const applied = this.adapter?.setLinkKindFilter?.(kind) ?? kind;
+    this.invalidate();
+    return applied;
+  }
+
+  traceAssetPath(id) {
+    const chain = this.adapter?.traceNodePath?.(id) || null;
+    this.invalidate();
+    return chain;
+  }
+
+  clearTrace() {
+    this.adapter?.clearTrace?.();
+    this.invalidate();
+  }
+
+  injectDisturbance(edgeId, duration) {
+    const result = this.adapter?.injectDisturbance?.(edgeId, duration) || null;
+    this.invalidate();
+    return result;
+  }
+
+  setHistoryHighlight(payload) {
+    this.adapter?.setHistoryHighlight?.(payload);
+    this.invalidate();
+  }
+
+  clearHistoryHighlight() {
+    this.adapter?.clearHistoryHighlight?.();
+    this.invalidate();
+  }
+
+  getTwinSummary() {
+    return this.adapter?.getTwinSummary?.() || null;
+  }
+
+  getNodeRelations(id) {
+    return this.adapter?.getNodeRelations?.(id) || null;
+  }
+
+  getNodeHealth(id) {
+    return this.adapter?.getNodeHealth?.(id) ?? null;
+  }
+
+  getNodeQuality(id) {
+    return this.adapter?.getNodeQuality?.(id) ?? null;
+  }
+
+  getEffectiveAssetState(asset) {
+    const id = typeof asset === 'string' ? asset : asset?.id;
+    if (id) {
+      const effective = this.adapter?.getEffectiveState?.(id);
+      if (effective) return effective;
+    }
+    return this.getAssetState(asset);
   }
 
   getAssetPose(id) {
@@ -348,7 +585,10 @@ export class ObservatoryEngine {
         if (this.context.assetObjects) this.context.assetObjects = new Map();
       }
       this.selectedAssetId = null;
+      this.selectedEdgeId = null;
       this.hoveredAssetId = null;
+      this.poseOverride = null;
+      this.holdView = false;
       this.assetStates?.clear();
       if (this.canvas?.dataset) {
         this.canvas.dataset.selectedAsset = '';
@@ -359,7 +599,8 @@ export class ObservatoryEngine {
       this.dragTarget = 0;
       this.dragYaw = 0;
       this.autoYaw = 0;
-      if (this.highlight) this.highlight.visible = false;
+      this.clearGlow(this.hoverGlow);
+      this.clearGlow(this.selectedGlow);
     }
   }
 
@@ -367,6 +608,9 @@ export class ObservatoryEngine {
     this.autoYaw = 0;
     this.dragYaw = 0;
     this.dragTarget = 0;
+    this.poseOverride = null;
+    this.holdView = false;
+    this.orbitPan.set(0, 0, 0);
     if (this.orbitMode) {
       this.orbitYaw = 0;
       this.orbitPitch = 0;
@@ -382,6 +626,7 @@ export class ObservatoryEngine {
     this.orbitYaw = 0;
     this.orbitPitch = 0;
     this.orbitZoom = 1;
+    this.orbitPan.set(0, 0, 0);
     this.autoYaw = 0;
     this.dragYaw = 0;
     this.dragTarget = 0;
@@ -396,6 +641,7 @@ export class ObservatoryEngine {
   }
 
   getCameraPose() {
+    if (this.poseOverride) return this.poseOverride;
     const poses = this.definition?.scene.cameraPoses;
     if (this.missionActive && !this.preview && poses?.mission) return poses.mission;
     const actId = this.preview ? 'hero' : this.frameState.actId;
@@ -405,15 +651,19 @@ export class ObservatoryEngine {
   updateCameraPose(snap = false) {
     if (!this.camera || !this.cameraPosition || !this.desiredPosition) return;
     const pose = this.getCameraPose();
+    const hasOverride = Boolean(this.poseOverride);
     const width = viewportWidth();
-    const scaleFactor = width < 700 ? 1.34 : width < 1100 ? 1.12 : 1;
-    const mobileLift = width < 700 ? 3.0 : 0;
+    const scaleFactor = hasOverride ? 1 : width < 700 ? 1.34 : width < 1100 ? 1.12 : 1;
+    const mobileLift = hasOverride ? 0 : width < 700 ? 3.0 : 0;
     let positionX = pose.p[0] * scaleFactor;
     let positionY = pose.p[1] * (scaleFactor > 1 ? 1.08 : 1) - mobileLift * 0.35;
     let positionZ = pose.p[2] * scaleFactor;
-    const lookX = pose.l[0];
-    const lookY = pose.l[1] - mobileLift;
-    const lookZ = pose.l[2];
+    const panX = this.orbitMode ? this.orbitPan.x : 0;
+    const panY = this.orbitMode ? this.orbitPan.y : 0;
+    const panZ = this.orbitMode ? this.orbitPan.z : 0;
+    const lookX = pose.l[0] + panX;
+    const lookY = pose.l[1] - mobileLift + panY;
+    const lookZ = pose.l[2] + panZ;
     if (this.orbitMode) {
       this.orbitOffset.set(positionX - lookX, positionY - lookY, positionZ - lookZ);
       this.orbitSpherical.setFromVector3(this.orbitOffset);
@@ -447,9 +697,17 @@ export class ObservatoryEngine {
     this.renderer.setSize(width, height, false);
     this.quality = getQualityForViewport(viewportWidth());
     this.adapter?.setQuality?.(this.quality);
+    this.applyQualitySettings();
     if (this.canvas?.dataset) this.canvas.dataset.quality = this.quality;
     this.updateCameraPose(this.preview || this.reducedMotion);
     this.invalidate();
+  }
+
+  applyQualitySettings() {
+    if (!this.renderer) return;
+    const desktop = this.quality === 'desktop';
+    this.renderer.shadowMap.enabled = desktop;
+    if (desktop) this.renderer.shadowMap.needsUpdate = true;
   }
 
   startLoop() {
@@ -503,10 +761,14 @@ export class ObservatoryEngine {
     this.camera.position.copy(this.cameraPosition);
     this.camera.lookAt(this.cameraLookAt);
 
-    if (canAnimate && !this.dragging && !this.orbitMode) this.autoYaw += delta * 0.018;
     const dragBlend = this.reducedMotion ? 1 : 1 - Math.exp(-delta * 2.4);
     this.dragYaw += (this.dragTarget - this.dragYaw) * dragBlend;
-    if (this.adapter?.root) this.adapter.root.rotation.y = this.orbitMode ? 0 : this.autoYaw + this.dragYaw;
+    if (this.adapter?.root) this.adapter.root.rotation.y = this.orbitMode ? 0 : this.dragYaw;
+
+    if (canAnimate) this.glowTime += delta;
+    const glowPulse = 0.5 + 0.5 * Math.sin(this.glowTime * 3.1);
+    this.glowMaterials.selected.opacity = 0.2 + glowPulse * 0.12;
+    this.glowMaterials.hover.opacity = 0.06 + glowPulse * 0.05;
 
     const cameraMoving = this.cameraPosition.distanceToSquared(this.desiredPosition) > 1e-8
       || this.cameraLookAt.distanceToSquared(this.desiredLookAt) > 1e-8;
@@ -552,11 +814,25 @@ export class ObservatoryEngine {
     this.pointer.y = -((event.clientY - bounds.top) / bounds.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
     const hits = this.raycaster.intersectObjects(this.adapter.hitTargets, true);
+    let assetHit = null;
+    let edgeHit = null;
     for (const hit of hits) {
-      const assetId = this.findAssetId(hit.object);
-      if (assetId) return { assetId, object: hit.object };
+      if (!assetHit) {
+        const assetId = this.findAssetId(hit.object);
+        if (assetId) assetHit = { assetId, object: hit.object, distance: hit.distance };
+      }
+      if (!edgeHit) {
+        const edgeIds = hit.object.userData.edgeIdByInstance;
+        if (edgeIds && hit.instanceId !== undefined) {
+          const edgeId = edgeIds[hit.instanceId];
+          if (edgeId) edgeHit = { edgeId, object: hit.object, distance: hit.distance };
+        }
+      }
+      if (assetHit && edgeHit) break;
     }
-    return null;
+    if (assetHit && (!edgeHit || assetHit.distance <= edgeHit.distance + 1.4)) return assetHit;
+    if (edgeHit) return edgeHit;
+    return assetHit;
   }
 
   setHoveredAsset(assetId, event = null) {
@@ -585,8 +861,11 @@ export class ObservatoryEngine {
   }
 
   onPointerDown(event) {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const middle = event.pointerType === 'mouse' && event.button === 1;
+    if (event.pointerType === 'mouse' && event.button !== 0 && !(middle && this.orbitMode)) return;
     this.dragging = true;
+    this.panning = this.orbitMode && (middle || event.shiftKey);
+    if (this.panning) event.preventDefault();
     this.pointerId = event.pointerId;
     this.lastX = event.clientX;
     this.lastY = event.clientY;
@@ -614,8 +893,17 @@ export class ObservatoryEngine {
       if (this.dragDistance > 4) {
         if (this.orbitMode) {
           const dy = event.clientY - this.lastY;
-          this.orbitYaw -= dx * 0.006;
-          this.orbitPitch = clamp(this.orbitPitch + dy * 0.0048, -1.05, 1.05);
+          if (this.panning) {
+            this.panRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+            this.panUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+            const scale = 0.016 * this.orbitZoom;
+            this.orbitPan.addScaledVector(this.panRight, -dx * scale);
+            this.orbitPan.addScaledVector(this.panUp, dy * scale);
+            if (this.orbitPan.length() > 9) this.orbitPan.setLength(9);
+          } else {
+            this.orbitYaw -= dx * 0.006;
+            this.orbitPitch = clamp(this.orbitPitch + dy * 0.0048, -1.05, 1.05);
+          }
           this.updateCameraPose(false);
         } else {
           this.dragTarget = clamp(this.dragTarget + dx * 0.0042, -1.2, 1.2);
@@ -634,6 +922,7 @@ export class ObservatoryEngine {
     if (event.pointerId !== this.pointerId) return;
     const wasDrag = this.dragDistance > 4;
     this.dragging = false;
+    this.panning = false;
     this.pointerId = null;
     this.invalidate();
     try {
@@ -643,7 +932,25 @@ export class ObservatoryEngine {
     }
     if (!allowSelection || wasDrag) return;
     const hit = this.pickAsset(event);
-    if (!hit) return;
+    if (!hit) {
+      if (this.selectedAssetId || this.selectedEdgeId) {
+        this.selectAsset(null);
+        this.selectedEdgeId = null;
+        this.adapter?.setSelectedEdge?.(null);
+        if (this.canvas?.dataset) this.canvas.dataset.selectedEdge = '';
+        this.onSelect?.(null, null);
+        this.onEdgeSelect?.(null);
+        this.canvas.dispatchEvent(new CustomEvent('assetselect', { detail: { assetId: null, asset: null } }));
+      }
+      return;
+    }
+    if (hit.edgeId) {
+      const edge = this.adapter?.getEdgeInfo?.(hit.edgeId) || { id: hit.edgeId };
+      this.selectEdge(hit.edgeId);
+      this.onEdgeSelect?.(edge);
+      this.canvas.dispatchEvent(new CustomEvent('edgeselect', { detail: { edge } }));
+      return;
+    }
     this.selectAsset(hit.assetId);
     const asset = this.getSelectedAsset();
     this.onSelect?.(asset, hit.assetId);
@@ -664,16 +971,47 @@ export class ObservatoryEngine {
     if (!this.dragging) this.clearHover();
   }
 
+  buildGlow(assetId, material) {
+    const state = { assetId, meshes: [] };
+    const object = this.adapter?.assetObjects?.get(assetId);
+    if (!object) return state;
+    object.traverse((child) => {
+      if (!child.isMesh || child.isInstancedMesh || child.userData.glow) return;
+      const childMaterial = child.material;
+      if (!childMaterial || Array.isArray(childMaterial) || childMaterial.visible === false) return;
+      const glow = new THREE.Mesh(child.geometry, material);
+      glow.userData.glow = true;
+      glow.scale.setScalar(1.02);
+      glow.castShadow = false;
+      glow.receiveShadow = false;
+      glow.renderOrder = 5;
+      child.add(glow);
+      state.meshes.push(glow);
+    });
+    return state;
+  }
+
+  clearGlow(state) {
+    if (!state) return;
+    for (const mesh of state.meshes) mesh.removeFromParent();
+    state.meshes.length = 0;
+    state.assetId = null;
+  }
+
   updateHighlight() {
-    if (!this.highlight) {
-      if (this.canvas?.dataset) this.canvas.dataset.highlight = 'false';
-      return;
+    const selectId = this.selectedAssetId;
+    if (this.selectedGlow.assetId !== selectId) {
+      this.clearGlow(this.selectedGlow);
+      if (selectId) this.selectedGlow = this.buildGlow(selectId, this.glowMaterials.selected);
     }
-    const assetId = this.hoveredAssetId || this.selectedAssetId;
-    const object = assetId ? this.adapter?.assetObjects?.get(assetId) : null;
-    this.highlight.visible = Boolean(object);
-    if (object) this.highlight.setFromObject(object);
-    if (this.canvas?.dataset) this.canvas.dataset.highlight = String(this.highlight.visible);
+    const hoverId = this.hoveredAssetId && this.hoveredAssetId !== selectId ? this.hoveredAssetId : null;
+    if (this.hoverGlow.assetId !== hoverId) {
+      this.clearGlow(this.hoverGlow);
+      if (hoverId) this.hoverGlow = this.buildGlow(hoverId, this.glowMaterials.hover);
+    }
+    if (this.canvas?.dataset) {
+      this.canvas.dataset.highlight = String(this.selectedGlow.meshes.length > 0);
+    }
   }
 
   dispose() {
@@ -703,11 +1041,9 @@ export class ObservatoryEngine {
       this.disposeScenario();
     } finally {
       this.available = false;
-      if (this.highlight) {
-        this.highlight.geometry.dispose();
-        this.highlight.material.dispose();
-        this.highlight.removeFromParent();
-      }
+      this.glowMaterials?.hover?.dispose();
+      this.glowMaterials?.selected?.dispose();
+      this.environmentMap?.dispose();
       this.glowTexture?.dispose();
       this.sharedTextures?.clear();
       this.scene?.clear();

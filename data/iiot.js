@@ -97,8 +97,8 @@ function createIIoTActs() {
     "id": "field",
     "navLabel": "漂移",
     "kicker": "00 · THE DRIFT",
-    "title": "时间不是免费的",
-    "lede": "低成本石英晶振的制造偏差与环境漂移，会让“同时”迅速失效。",
+    "title": "时间的一致性是会动态变化的",
+    "lede": "时间的一致性会失去参考。",
     "body": []
   },
   {

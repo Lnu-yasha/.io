@@ -7,6 +7,7 @@ import {
   modelPart
 } from '../engine/assets.js';
 import { createNetworkOverlay } from '../engine/NetworkOverlay.js';
+import { createInstrumentation } from '../engine/instrumentation.js';
 
 const TAU = Math.PI * 2;
 const ACOUSTIC_INTERVALS = [14, 12, 10, 8, 6];
@@ -94,8 +95,17 @@ export function createBuoy({ renderStatusLight = true } = {}) {
     cylinder(0.34, 0.46, 0.42, [0, 0.2, 0], P.brass, [0, 0, 0], 12),
     cylinder(0.24, 0.34, 0.24, [0, 0.5, 0], P.body, [0, 0, 0], 12),
     torus(0.43, 0.045, [0, 0.31, 0], P.metalDark, [Math.PI / 2, 0, 0], 24),
+    torus(0.1, 0.02, [0, -0.06, 0], P.metalDark, [Math.PI / 2, 0, 0], 16),
+    cylinder(0.16, 0.16, 0.22, [0, -0.18, 0], P.metalDark, [0, 0, 0], 10),
+    box([0.02, 0.22, 0.2], [-0.16, -0.18, 0], P.metalDark),
+    box([0.02, 0.22, 0.2], [0.16, -0.18, 0], P.metalDark),
     box([0.52, 0.035, 0.34], [0, 0.65, -0.02], P.panel, [-0.18, 0, 0]),
     box([0.4, 0.012, 0.25], [0, 0.674, -0.02], P.glass, [-0.18, 0, 0]),
+    box([0.54, 0.012, 0.012], [0, 0.671, 0.15], P.brass, [-0.18, 0, 0]),
+    box([0.54, 0.012, 0.012], [0, 0.671, -0.19], P.brass, [-0.18, 0, 0]),
+    box([0.012, 0.012, 0.34], [-0.26, 0.671, -0.02], P.brass, [-0.18, 0, 0]),
+    box([0.012, 0.012, 0.34], [0.26, 0.671, -0.02], P.brass, [-0.18, 0, 0]),
+    box([0.05, 0.05, 0.36], [0, 0.03, 0.32], P.metalDark),
     cylinder(0.06, 0.08, 0.16, [0, 0.08, 0], P.metalDark, [0, 0, 0], 8)
   ], 'body'));
   group.add(floatingBody);
@@ -108,6 +118,15 @@ export function createBuoy({ renderStatusLight = true } = {}) {
   ], 'mast');
   mast.position.y = 0.62;
   group.add(mast);
+
+  group.add(createModelMesh([
+    box([0.02, 0.22, 0.22], [0.12, 0.82, 0], P.metal),
+    box([0.22, 0.22, 0.02], [0.12, 0.82, 0], P.metal),
+    box([0.16, 0.016, 0.016], [0.12, 0.95, 0], P.metalDark),
+    cylinder(0.055, 0.075, 0.1, [-0.16, 0.9, 0], P.metalDark, [0, 0, 0], 10),
+    sphere(0.06, [-0.16, 0.97, 0], P.glass),
+    cylinder(0.012, 0.012, 0.2, [0.2, 0.8, 0], P.metal, [0, 0, 0], 5)
+  ], 'beacon'));
 
   const sensorRing = new THREE.Mesh(
     new THREE.TorusGeometry(0.31, 0.028, 5, 28),
@@ -168,6 +187,32 @@ export function createVessel({ renderStatusLight = true } = {}) {
   group.add(radarRing);
 
   addStatusLight(group, [0, 2.08, -0.42], renderStatusLight, 1);
+
+  group.add(createModelMesh([
+    cylinder(0.012, 0.012, 0.24, [-0.45, 0.6, 0.6], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.24, [0.45, 0.6, 0.6], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.24, [-0.35, 0.6, 1.05], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.24, [0.35, 0.6, 1.05], P.metal, [0, 0, 0], 6),
+    box([1.0, 0.014, 0.014], [0, 0.74, 0.6], P.metal),
+    box([0.78, 0.014, 0.014], [0, 0.74, 1.05], P.metal),
+    cylinder(0.09, 0.11, 0.3, [0, 1.28, -0.55], P.metalDark, [0, 0, 0], 10),
+    torus(0.1, 0.014, [0, 1.44, -0.55], P.brass, [Math.PI / 2, 0, 0], 18),
+    cylinder(0.07, 0.07, 0.02, [0, 1.45, -0.55], P.panel, [0, 0, 0], 10),
+    box([0.035, 0.7, 0.035], [-0.32, 0.9, -1.02], P.metal, [0.3, 0, 0]),
+    box([0.035, 0.7, 0.035], [0.32, 0.9, -1.02], P.metal, [0.3, 0, 0]),
+    box([0.7, 0.035, 0.035], [0, 1.24, -1.12], P.metalDark),
+    cylinder(0.1, 0.1, 0.3, [0, 0.56, -0.85], P.metalDark, [0, 0, Math.PI / 2], 12),
+    cylinder(0.13, 0.13, 0.02, [-0.16, 0.56, -0.85], P.brass, [0, 0, Math.PI / 2], 12),
+    cylinder(0.13, 0.13, 0.02, [0.16, 0.56, -0.85], P.brass, [0, 0, Math.PI / 2], 12),
+    torus(0.09, 0.02, [0.52, 0.72, -0.1], P.ivory, [0, 0, Math.PI / 2], 16),
+    box([0.62, 0.014, 0.014], [0, 0.47, 0.5], P.metalDark),
+    box([0.62, 0.014, 0.014], [0, 0.47, 0.92], P.metalDark),
+    box([0.014, 0.014, 0.42], [-0.31, 0.47, 0.71], P.metalDark),
+    box([0.014, 0.014, 0.42], [0.31, 0.47, 0.71], P.metalDark),
+    cylinder(0.012, 0.012, 0.5, [0, 0.72, 1.3], P.metal, [0, 0, 0], 5),
+    sphere(0.03, [0, 0.99, 1.3], P.brass)
+  ], 'deck-details'));
+
   group.userData.radar = radarRing;
   return group;
 }
@@ -213,6 +258,20 @@ export function createAuv({ renderStatusLight = true } = {}) {
   group.add(sensorDome);
 
   addStatusLight(group, [0, 0.31, 0.12], renderStatusLight, 0.75);
+
+  group.add(createModelMesh([
+    torus(0.3, 0.02, [0, 0, -0.99], P.metalDark, [0, 0, 0], 24),
+    cylinder(0.09, 0.11, 0.6, [-0.33, -0.02, -0.1], P.body, [Math.PI / 2, 0, 0], 10),
+    sphere(0.09, [-0.33, -0.02, 0.21], P.body),
+    cylinder(0.09, 0.11, 0.6, [0.33, -0.02, -0.1], P.body, [Math.PI / 2, 0, 0], 10),
+    sphere(0.09, [0.33, -0.02, 0.21], P.body),
+    torus(0.2, 0.012, [0, 0, 0.95], P.brass, [0, 0, 0], 18),
+    box([0.46, 0.02, 0.02], [0, 0.38, -0.05], P.metal),
+    box([0.02, 0.16, 0.02], [-0.21, 0.3, -0.05], P.metal),
+    box([0.02, 0.16, 0.02], [0.21, 0.3, -0.05], P.metal),
+    box([0.07, 0.04, 1.0], [0, -0.3, 0], P.metalDark),
+    box([0.1, 0.08, 0.12], [0, 0.2, -0.45], P.metalDark)
+  ], 'auv-details'));
   group.userData.propeller = propeller;
   return group;
 }
@@ -240,8 +299,63 @@ function createCoastalStation({ renderStatusLight = true } = {}) {
   radarDome.position.set(-0.32, 1.98, -0.2);
   group.add(radarDome);
 
+  group.add(createModelMesh([
+    box([2.6, 0.08, 2.1], [0, 0.02, 0], P.metalDark),
+    cylinder(0.06, 0.075, 0.06, [-1.0, 0.07, 0.8], P.metal, [0, 0, 0], 8),
+    cylinder(0.06, 0.075, 0.06, [1.0, 0.07, 0.8], P.metal, [0, 0, 0], 8),
+    cylinder(0.06, 0.075, 0.06, [-1.0, 0.07, -0.8], P.metal, [0, 0, 0], 8),
+    cylinder(0.06, 0.075, 0.06, [1.0, 0.07, -0.8], P.metal, [0, 0, 0], 8),
+    cylinder(0.012, 0.012, 0.34, [-0.52, 1.13, 0.26], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.34, [0.52, 1.13, 0.26], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.34, [-0.52, 1.13, -0.5], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.34, [0.52, 1.13, -0.5], P.metal, [0, 0, 0], 6),
+    box([1.04, 0.014, 0.014], [0, 1.3, 0.26], P.metal),
+    box([1.04, 0.014, 0.014], [0, 1.3, -0.5], P.metal),
+    box([0.014, 0.014, 0.76], [-0.52, 1.3, -0.12], P.metal),
+    box([0.014, 0.014, 0.76], [0.52, 1.3, -0.12], P.metal),
+    box([0.5, 0.4, 0.3], [0.7, 0.32, 0.36], P.panel),
+    box([0.44, 0.012, 0.012], [0.7, 0.24, 0.516], P.metalDark),
+    box([0.44, 0.012, 0.012], [0.7, 0.28, 0.516], P.metalDark),
+    box([0.44, 0.012, 0.012], [0.7, 0.32, 0.516], P.metalDark),
+    box([0.05, 0.5, 0.05], [-0.4, 1.3, -0.1], P.metalDark, [0, 0, 0.45]),
+    box([0.05, 0.5, 0.05], [-0.24, 1.3, -0.1], P.metalDark, [0, 0, -0.45]),
+    cylinder(0.02, 0.02, 0.8, [-0.44, 0.96, -0.28], P.cable, [0, 0, 0.1], 6)
+  ], 'station-details'));
+
   addStatusLight(group, [0.38, 1.56, -0.24], renderStatusLight, 1);
   group.userData.radar = radarDome;
+  return group;
+}
+
+function createDistantShore() {
+  const group = new THREE.Group();
+  group.name = 'distant-shore';
+  const parts = [];
+  const ridge = [
+    [-13.4, 3.6, 1.2], [-9.8, 3.2, 0.9], [-6.4, 3.8, 1.4],
+    [-2.8, 3.0, 0.8], [0.8, 3.4, 1.1], [4.4, 3.6, 1.5],
+    [8.2, 3.2, 0.9], [12.0, 3.4, 1.2], [14.8, 2.8, 0.7]
+  ];
+  for (const [x, width, height] of ridge) {
+    parts.push(box([width, height * 0.55, 2.2], [x, height * 0.275 - 0.18, -13.6], 0x04100d, [0, 0.04 * (x % 3), 0]));
+  }
+  parts.push(box([30, 0.5, 1.0], [0, -0.05, -12.55], 0x071512));
+  parts.push(
+    cylinder(0.5, 0.78, 3.3, [-10.4, 1.6, -12.3], P.ivory, [0, 0, 0], 14),
+    torus(0.6, 0.05, [-10.4, 0.55, -12.3], P.metalDark, [Math.PI / 2, 0, 0], 18),
+    cylinder(0.62, 0.62, 0.16, [-10.4, 3.25, -12.3], P.metalDark, [0, 0, 0], 14),
+    cylinder(0.4, 0.4, 0.9, [-10.4, 3.75, -12.3], P.glass, [0, 0, 0], 12),
+    cylinder(0.48, 0.48, 0.1, [-10.4, 4.24, -12.3], P.brass, [0, 0, 0], 12),
+    cylinder(0.04, 0.04, 0.5, [-10.4, 4.55, -12.3], P.metal, [0, 0, 0], 6)
+  );
+  group.add(createModelMesh(parts, 'shore'));
+  const beacon = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffe9b5, toneMapped: false })
+  );
+  beacon.name = 'shore-beacon';
+  beacon.position.set(-10.4, 4.62, -12.3);
+  group.add(beacon);
   return group;
 }
 
@@ -582,16 +696,24 @@ export function buildMaritimeScene(context, definition = context?.definition) {
   }
 
   const ocean = createOcean();
+  const distantShore = createDistantShore();
   const vesselPath = vesselBinding ? createVesselPath(vesselBinding.path) : null;
   const { mesh: statusLights, bindings: lightBindings } = createStatusLights(definition, assetObjects);
   const { mesh: acousticPulses, bindings: acousticBindings } = createAcousticPulses(definition, assetObjects);
   const degradedLink = createDegradedLink();
-  root.add(ocean);
+  root.add(ocean, distantShore);
   if (vesselPath) root.add(vesselPath);
   root.add(statusLights, acousticPulses, degradedLink);
 
   buildContext.assetObjects = assetObjects;
+  for (const asset of definition.scene.assets) {
+    if (asset.kind !== 'buoy') continue;
+    assetObjects.get(asset.id)?.traverse((object) => {
+      if (object.isMesh) object.castShadow = false;
+    });
+  }
   const overlay = createNetworkOverlay(buildContext, definition);
+  hitTargets.push(...overlay.pickTargets);
   const temperatureWave = overlay.root.getObjectByName('temperature-wave');
   if (temperatureWave) temperatureWave.visible = false;
   const overlayPulses = overlay.root.getObjectByName('pulses');
@@ -603,6 +725,8 @@ export function buildMaritimeScene(context, definition = context?.definition) {
   if (overlayRingPulses) overlayRingPulses.visible = false;
   overlay.setIntervals(intervals);
   root.add(overlay.root);
+  const instrumentation = createInstrumentation(buildContext, definition);
+  root.add(instrumentation.root);
 
   const anomalousBuoy = definition.scene.assets.find((asset) => asset.kind === 'buoy' && asset.state === 'isolated')
     || definition.scene.assets.find((asset) => asset.kind === 'buoy' && asset.state === 'degraded')
@@ -698,6 +822,7 @@ export function buildMaritimeScene(context, definition = context?.definition) {
 
     degradedLink.visible = stateActive && Boolean(degradedBuoy && degradedHead);
     if (degradedLink.visible) updateDegradedLink(degradedLink, degradedBuoy, degradedHead, assetObjects);
+    instrumentation.update(step, time);
     overlay.update(step, frameState);
   }
 
@@ -733,5 +858,34 @@ export function buildMaritimeScene(context, definition = context?.definition) {
   }
 
   update(0, { actId: 'hero', time: 0 });
-  return { root, assetObjects, hitTargets, update, setAct, setSelectedAsset, setIntervals, dispose };
+  return {
+    root,
+    assetObjects,
+    hitTargets,
+    update,
+    setAct,
+    setSelectedAsset,
+    setIntervals,
+    dispose,
+    setTwinMode: (mode) => overlay.setMode(mode),
+    setLayer: (name, visible) => overlay.setLayer(name, visible),
+    setSelectedEdge: (edgeId) => overlay.setSelectedEdge(edgeId),
+    setTopologyDepth: (depth) => overlay.setTopologyDepth(depth),
+    setLinkKindFilter: (kind) => overlay.setLinkKindFilter(kind),
+    setFlowSpeed: (value) => overlay.setFlowSpeed(value),
+    setFlowPaused: (value) => overlay.setFlowPaused(value),
+    setQuality: (value) => overlay.setQuality(value),
+    traceNodePath: (id) => overlay.traceNodePath(id),
+    clearTrace: () => overlay.clearTrace(),
+    setHistoryHighlight: (payload) => overlay.setHistoryHighlight(payload),
+    clearHistoryHighlight: () => overlay.clearHistoryHighlight(),
+    injectDisturbance: (edgeId, duration) => overlay.injectDisturbance(edgeId, duration),
+    getTwinSummary: () => overlay.getSummary(),
+    getNodeRelations: (id) => overlay.getNodeRelations(id),
+    getNodeHealth: (id) => overlay.getNodeHealth(id),
+    getNodeQuality: (id) => overlay.getNodeQuality(id),
+    getEffectiveState: (id) => overlay.getEffectiveState(id),
+    getNodeAnchor: (id) => overlay.getNodeAnchor(id),
+    getEdgeInfo: (id) => overlay.getEdgeInfo(id)
+  };
 }

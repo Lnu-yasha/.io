@@ -26,6 +26,7 @@ const KIND_LABELS = {
 const STATE_LABELS = {
   normal: '正常',
   degraded: '退化',
+  compensating: '补偿中',
   malicious: '恶意',
   isolated: '隔离'
 };
@@ -56,6 +57,7 @@ let telemetryStateTimer = null;
 let telemetryStateLast = null;
 let telemetryClockStartedAt = 0;
 let telemetryPoseGetter = null;
+let telemetryQualityGetter = null;
 let telemetryScenarioId = null;
 let telemetryLastPose = null;
 let telemetryLastPoseAt = 0;
@@ -162,6 +164,7 @@ function startStatePolling(asset, runtimeState, getter, options = {}) {
   telemetryStateAsset = asset;
   telemetryStateLast = runtimeState;
   telemetryPoseGetter = options.getAssetPose ?? null;
+  telemetryQualityGetter = options.getLinkQuality ?? null;
   telemetryScenarioId = options.scenarioId ?? null;
   const initialPose = options.getAssetPose?.(asset) ?? asset.position;
   telemetryLastPose = Array.isArray(initialPose) ? [...initialPose] : null;
@@ -176,6 +179,12 @@ function startStatePolling(asset, runtimeState, getter, options = {}) {
     const elapsedSeconds = (now - telemetryClockStartedAt) / 1000;
     if (telemetryStateGetter && telemetryStateAsset) {
       updateRuntimeStateField(telemetryStateGetter(telemetryStateAsset));
+    }
+    if (telemetryQualityGetter && telemetryStateAsset) {
+      const quality = telemetryQualityGetter(telemetryStateAsset);
+      if (Number.isFinite(quality)) {
+        updateField('[data-field="telemetry.linkQuality"]', `${Math.round(quality)}%`);
+      }
     }
     if (telemetryStateAsset) {
       const pose = telemetryPoseGetter ? telemetryPoseGetter(telemetryStateAsset) : null;
@@ -201,6 +210,7 @@ function stopStatePolling() {
   telemetryStateLast = null;
   telemetryClockStartedAt = 0;
   telemetryPoseGetter = null;
+  telemetryQualityGetter = null;
   telemetryScenarioId = null;
   telemetryLastPose = null;
   telemetryLastPoseAt = 0;
@@ -351,7 +361,82 @@ function updateLiveTelemetry(asset, elapsedSeconds, pose) {
   }
 }
 
-function renderTelemetryDetails(asset, scenario, runtimeState = asset.state) {
+function renderRelationsBlock(relations, options = {}) {
+  const block = el('section', 'twin-relations');
+  block.setAttribute('aria-label', '拓扑关联');
+  const head = el('p', 'twin-rel-head');
+  head.append(el('span', '', '拓扑关联'), el('em', 'twin-rel-sim', 'RULE · DEMO'));
+  block.append(head);
+
+  const health = el('div', 'twin-rel-health');
+  const bar = el('span', 'twin-rel-bar');
+  const fill = el('i');
+  fill.style.width = `${Math.max(0, Math.min(100, relations.health))}%`;
+  bar.append(fill);
+  health.append(el('span', '', `节点健康 ${relations.health}`), bar);
+  block.append(health);
+
+  const row = (label, value) => {
+    const line = el('p', 'twin-rel-row');
+    line.append(el('span', '', label), el('b', '', String(value)));
+    return line;
+  };
+  block.append(
+    row('上游 / 下游', `${relations.upstream.length} / ${relations.downstream.length}`),
+    row('下游影响', `${relations.impactCount} 个节点`),
+    row('展开层级', `L${relations.depth}`)
+  );
+
+  if (relations.compensation) {
+    block.append(row(
+      '补偿进度',
+      `${Math.round(relations.compensation.progress * 100)}% · 剩余 ${Math.ceil(relations.compensation.remaining)}s`
+    ));
+  }
+
+  const actions = el('div', 'twin-rel-actions');
+  if (options.onDepthChange) {
+    const expand = el('button', 'twin-rel-btn');
+    expand.type = 'button';
+    expand.textContent = relations.depth >= 3 ? '收起邻近 · L1' : `展开邻近 · L${relations.depth + 1}`;
+    expand.addEventListener('click', () => {
+      options.onDepthChange(relations.depth >= 3 ? 1 : relations.depth + 1);
+    });
+    actions.append(expand);
+  }
+  if (options.onTrace) {
+    const trace = el('button', 'twin-rel-btn');
+    trace.type = 'button';
+    trace.textContent = '追踪上游链';
+    trace.addEventListener('click', () => options.onTrace());
+    actions.append(trace);
+  }
+  if (options.onFocus) {
+    const focus = el('button', 'twin-rel-btn');
+    focus.type = 'button';
+    focus.textContent = '定位视角';
+    focus.addEventListener('click', () => options.onFocus());
+    actions.append(focus);
+  }
+  block.append(actions);
+
+  const verdict = el('p', 'twin-rel-verdict');
+  if (relations.state === 'isolated' || relations.state === 'malicious') {
+    verdict.textContent = `节点异常，${relations.impactCount} 个下游节点受影响；建议先隔离再复核。`;
+  } else if (relations.state === 'compensating') {
+    verdict.textContent = '节点正在自动补偿，链路质量回升中，预计短时内恢复标定。';
+  } else if (relations.state === 'degraded') {
+    verdict.textContent = '节点退化，链路质量偏低；建议复核上游链路与漂移残差。';
+  } else if (relations.role === 'gmc') {
+    verdict.textContent = '总主时钟为全网唯一基准，稳定性决定所有同步域精度。';
+  } else {
+    verdict.textContent = '节点处于标定状态，无传播风险。';
+  }
+  block.append(verdict);
+  return block;
+}
+
+function renderTelemetryDetails(asset, scenario, runtimeState = asset.state, extras = {}) {
   const details = el('section', 'telemetry-details');
   details.setAttribute('aria-label', `${asset.id} 遥测详情`);
   const header = el('header', 'telemetry-header');
@@ -377,12 +462,16 @@ function renderTelemetryDetails(asset, scenario, runtimeState = asset.state) {
 
   for (const [key, value] of Object.entries(asset.telemetry ?? {})) {
     if (['telemetrySource', 'position', 'speed', 'clockOffset'].includes(key)) continue;
-    addField(list, TELEMETRY_LABELS[key] ?? key, value, `telemetry.${key}`);
+    const displayValue = key === 'linkQuality' && Number.isFinite(extras.relations?.linkQuality)
+      ? `${Math.round(extras.relations.linkQuality)}%`
+      : value;
+    addField(list, TELEMETRY_LABELS[key] ?? key, displayValue, `telemetry.${key}`);
   }
   for (const field of sensorFields(asset, scenarioId, 0)) {
     addField(list, field.label, field.value, `sensor.${field.key}`);
   }
   details.append(list);
+  if (extras.relations) details.append(renderRelationsBlock(extras.relations, extras));
   return details;
 }
 
@@ -514,7 +603,7 @@ export function showTelemetry(asset, scenario, options = {}) {
 
   setAssetPanelOpen(true);
   panel.querySelector('.telemetry-details')?.remove();
-  panel.append(renderTelemetryDetails(asset, scenario, runtimeState));
+  panel.append(renderTelemetryDetails(asset, scenario, runtimeState, options));
   panel.dataset.assetId = asset.id;
   if (typeof document !== 'undefined') document.body.dataset.telemetry = 'open';
 
@@ -525,7 +614,7 @@ export function showTelemetry(asset, scenario, options = {}) {
   close.type = 'button';
   close.setAttribute('aria-label', '关闭设备遥测');
   close.addEventListener('click', hideTelemetry);
-  sheet.replaceChildren(handle, close, renderTelemetryDetails(asset, scenario, runtimeState));
+  sheet.replaceChildren(handle, close, renderTelemetryDetails(asset, scenario, runtimeState, options));
   sheet.hidden = false;
   sheet.classList.add('is-open');
   sheet.dataset.open = 'true';
@@ -545,6 +634,7 @@ export function showTelemetry(asset, scenario, options = {}) {
   if (activeSelect) activeSelect.value = asset.id;
   startStatePolling(asset, runtimeState, options.getAssetState ?? null, {
     getAssetPose: options.getAssetPose,
+    getLinkQuality: options.getLinkQuality,
     scenarioId: scenario?.id
   });
 }
@@ -576,6 +666,7 @@ export function hideTelemetry() {
   if (panel) {
     panel.querySelector('.telemetry-details')?.remove();
     panel.dataset.assetId = '';
+    setAssetPanelOpen(false);
   }
   if (activeSelect) activeSelect.value = '';
   document.body.dataset.telemetry = '';
