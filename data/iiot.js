@@ -160,7 +160,7 @@ export const iiotScenario = {
   tagline: '让工厂设备共享同一个时间基准',
   evidence: {
     level: 'paper-simulation',
-    label: '主文献仿真数据',
+    label: '主文献基准数据',
     note: '150 节点、100 次独立 Monte-Carlo；包含 28 个代表性设备孪生体。',
     sources: []
   },
@@ -174,7 +174,7 @@ export const iiotScenario = {
     simulatedNodes: 150,
     displayedAssets: 28,
     domains: 5,
-    representation: '28 个代表性设备孪生体 / 150 个仿真节点'
+    representation: '28 个代表性设备孪生体 / 150 个节点'
   },
   acts: createIIoTActs(),
   scene: {

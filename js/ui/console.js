@@ -28,7 +28,8 @@ const session = {
   layers: { ...PRESETS.fusion },
   flowSpeed: 1,
   flowPaused: false,
-  linkFilter: 'all'
+  linkFilter: 'all',
+  transportOpen: true
 };
 
 function parseOffset(value) {
@@ -156,9 +157,9 @@ export function mountTwinConsole({ engine, definition, onSelectAsset, announce }
   timelineCanvas.height = 56;
   timelineCanvas.className = 'tt-canvas';
   timelineCanvas.setAttribute('role', 'img');
-  timelineCanvas.setAttribute('aria-label', '最近 60 秒仿真流量与健康历史');
+  timelineCanvas.setAttribute('aria-label', '最近 60 秒流量与健康历史');
   const timelineMeta = el('div', 'tt-meta');
-  const timelineLabel = el('span', 'tt-label', '60 s · 仿真遥测');
+  const timelineLabel = el('span', 'tt-label', '60 s · 遥测历史');
   const liveButton = el('button', 'tt-live', 'LIVE');
   liveButton.type = 'button';
   liveButton.hidden = true;
@@ -182,12 +183,24 @@ export function mountTwinConsole({ engine, definition, onSelectAsset, announce }
   const readHealth = el('span', 'tt-stat');
   readouts.append(readNodes, readFlow, readHealth);
 
-  const simChip = el('span', 'tt-sim', 'SIM');
-  simChip.title = '遥测、流量与研判均为仿真演示数据';
+  const closeDock = el('button', 'tt-close', '×');
+  closeDock.type = 'button';
+  closeDock.setAttribute('aria-label', '关闭数据流传输控制');
+  closeDock.title = '关闭数据流传输控制';
+  closeDock.addEventListener('click', () => setTransportOpen(false, true));
 
-  dock.append(flowToggle, speedGroup, dockModes, timeline, readouts, simChip);
+  dock.id = 'twinTransport';
+  dock.append(flowToggle, speedGroup, dockModes, timeline, readouts, closeDock);
   dock.title = '映射：粒子密度 ∝ 流量 · 速度 ∝ 同步周期 · 方向 = 上下游 · 颜色 = 链路类型与状态';
   body.append(dock);
+
+  const dockToggle = el('button', 'twin-transport-toggle');
+  dockToggle.type = 'button';
+  dockToggle.setAttribute('aria-controls', 'twinTransport');
+  dockToggle.setAttribute('aria-label', '打开数据流传输控制');
+  dockToggle.append(el('span', 'ttw-icon'), el('span', '', '数据流传输'));
+  dockToggle.addEventListener('click', () => setTransportOpen(true, true));
+  body.append(dockToggle);
 
   /* --------------------------- analysis panel --------------------------- */
   const panel = el('aside', 'twin-analysis');
@@ -287,6 +300,20 @@ export function mountTwinConsole({ engine, definition, onSelectAsset, announce }
     dock.classList.toggle('is-paused', session.flowPaused);
   }
 
+  function setTransportOpen(open, fromUser) {
+    session.transportOpen = Boolean(open);
+    dock.hidden = !session.transportOpen;
+    dockToggle.hidden = session.transportOpen;
+    if (session.transportOpen) {
+      drawTimeline();
+    } else if (historyIndex !== null) {
+      historyIndex = null;
+      engine.clearHistoryHighlight();
+      liveButton.hidden = true;
+    }
+    if (fromUser) announce?.(session.transportOpen ? '数据流传输控制已展开' : '数据流传输控制已收起');
+  }
+
   function applyMode(mode, fromUser) {
     session.mode = mode;
     session.layers = { ...PRESETS[mode] };
@@ -302,6 +329,7 @@ export function mountTwinConsole({ engine, definition, onSelectAsset, announce }
     if (force) engine.setTwinMode(session.mode);
   }
 
+  setTransportOpen(session.transportOpen !== false, false);
   applyMode(session.mode, false);
   engine.setFlowSpeed(session.flowSpeed);
   engine.setFlowPaused(session.flowPaused);
@@ -839,7 +867,7 @@ export function mountTwinConsole({ engine, definition, onSelectAsset, announce }
     keySection.append(keyHead, key, el('p', 'ta-fine', '密度 ∝ 流量 · 速度 ∝ 同步周期 · 颜色 = 类型与状态'));
 
     const footer = el('footer', 'ta-foot');
-    footer.textContent = '数据源：本地仿真遥测 · 推理：内置规则引擎 · 非真实 AI 服务';
+    footer.textContent = '数据源：本地遥测模型 · 推理：内置规则引擎 · 非真实 AI 服务';
     panelBody.append(healthSection, anomalySection, criticalSection, trendSection, consoleSection, keySection, footer);
 
     panelBody.querySelectorAll('.ta-sec').forEach((section, index) => {
@@ -896,7 +924,7 @@ export function mountTwinConsole({ engine, definition, onSelectAsset, announce }
     const trendNow = meanOffsetAt(trendBase);
     const trendFuture = meanOffsetAt(trendBase + 30);
     const delta = trendFuture - trendNow;
-    return `平均钟差当前 ${trendNow.toFixed(2)} µs，模型外推 30 s 后为 ${trendFuture.toFixed(2)} µs（${delta >= 0 ? '+' : ''}${delta.toFixed(2)} µs）。该外推基于仿真漂移模型，仅用于演示。`;
+    return `平均钟差当前 ${trendNow.toFixed(2)} µs，模型外推 30 s 后为 ${trendFuture.toFixed(2)} µs（${delta >= 0 ? '+' : ''}${delta.toFixed(2)} µs）。该外推基于本地漂移模型，仅用于演示。`;
   }
 
   function updateHealthSection() {
@@ -1030,6 +1058,7 @@ export function mountTwinConsole({ engine, definition, onSelectAsset, announce }
     modeWrap.remove();
     spine.remove();
     dock.remove();
+    dockToggle.remove();
     panel.remove();
     tag.remove();
     body.classList.remove('twin-on');

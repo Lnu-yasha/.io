@@ -144,7 +144,7 @@ function createUavActs() {
     "id": "state",
     "navLabel": "状态",
     "kicker": "04 · STATE AWARENESS",
-    "title": "退化与隔离在飞行中可见",
+    "title": "节点状态在飞行中可见",
     "lede": "一架退化无人机加密示意脉冲，另一架离群无人机被隔离标记。",
     "body": []
   },
