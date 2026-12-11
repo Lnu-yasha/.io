@@ -1,6 +1,8 @@
 import * as THREE from '../../vendor/three.module.js';
 import {
   MODEL_PALETTE as P,
+  chamferBoxGeometry,
+  createAccentLight,
   createModelMaterial,
   createModelMesh,
   createSeededRandom,
@@ -31,6 +33,9 @@ const cylinder = (radiusTop, radiusBottom, height, position, color, rotation = [
 const torus = (radius, tube, position, color, rotation = [0, 0, 0], segments = 32) => modelPart(
   new THREE.TorusGeometry(radius, tube, 5, segments), color, position, rotation
 );
+const cbox = (size, position, color, rotation = [0, 0, 0], bevel = 0.03) => modelPart(
+  chamferBoxGeometry(size[0], size[1], size[2], bevel), color, position, rotation
+);
 
 function sectorAngle(domain) {
   return -Math.PI / 2 + (domain / 5) * TAU;
@@ -51,9 +56,10 @@ function createRotorGeometry() {
 
 function createAirframeParts() {
   const parts = [
-    box([0.84, 0.22, 0.58], [0, 0, 0], P.body),
-    box([0.58, 0.16, 0.44], [0, 0.16, 0], P.metalDark),
-    box([0.4, 0.16, 0.34], [0, 0.28, -0.04], P.ivory),
+    cbox([0.84, 0.22, 0.58], [0, 0, 0], P.body, [0, 0, 0], 0.03),
+    cbox([0.58, 0.16, 0.44], [0, 0.16, 0], P.metalDark, [0, 0, 0], 0.02),
+    cbox([0.4, 0.16, 0.34], [0, 0.28, -0.04], P.ivory, [0, 0, 0], 0.03),
+    box([0.36, 0.05, 0.28], [0, 0.375, -0.02], P.carbon),
     box([0.3, 0.06, 0.26], [0, 0.38, 0.02], P.bodyDark, [-0.18, 0, 0]),
     cylinder(0.06, 0.06, 0.03, [0, 0.42, -0.04], P.metal, [0, 0, 0], 10),
     torus(0.05, 0.008, [0, 0.437, -0.04], P.brass, [Math.PI / 2, 0, 0], 16),
@@ -75,7 +81,8 @@ function createAirframeParts() {
       box([0.11, 0.085, length], [x / 2, 0.025, z / 2], P.metalDark, [0, angle, 0]),
       cylinder(0.1, 0.12, 0.16, [x, 0.06, z], P.metal, [0, 0, 0], 10),
       torus(0.125, 0.01, [x, 0.14, z], P.brass, [Math.PI / 2, 0, 0], 16),
-      box([0.18, 0.03, 0.06], [x * 0.82, 0.05, z * 0.82], P.metal, [0, angle, 0])
+      box([0.18, 0.03, 0.06], [x * 0.82, 0.05, z * 0.82], P.metal, [0, angle, 0]),
+      box([0.03, 0.02, 0.03], [x * 0.86, 0.1, z * 0.86], P.emissiveCyan)
     );
   });
 
@@ -180,7 +187,9 @@ function createGroundStation() {
     cylinder(0.08, 0.1, 0.08, [0.8, 0.04, 0.6], P.metal, [0, 0, 0], 8),
     cylinder(0.08, 0.1, 0.08, [-0.8, 0.04, -0.6], P.metal, [0, 0, 0], 8),
     cylinder(0.08, 0.1, 0.08, [0.8, 0.04, -0.6], P.metal, [0, 0, 0], 8),
-    box([1.18, 0.72, 0.72], [0, 0.48, 0], P.body),
+    cbox([1.18, 0.72, 0.72], [0, 0.48, 0], P.body, [0, 0, 0], 0.03),
+    box([0.05, 0.02, 0.02], [-0.2, 0.9, 0.365], P.emissiveCyan),
+    box([0.05, 0.02, 0.02], [-0.1, 0.9, 0.365], P.emissiveAmber),
     box([1.24, 0.08, 0.78], [0, 0.88, 0], P.metal),
     box([0.98, 0.12, 0.56], [0, 0.96, 0.34], P.metalDark, [-0.28, 0, 0]),
     box([0.62, 0.34, 0.055], [0, 1.13, 0.43], P.panel, [-0.28, 0, 0]),
@@ -196,6 +205,7 @@ function createGroundStation() {
     box([0.5, 0.025, 0.025], [-0.36, 1.86, -0.16], P.metal),
     box([0.5, 0.025, 0.025], [-0.36, 2.1, -0.16], P.metal),
     cylinder(0.045, 0.055, 1.05, [-0.36, 1.43, -0.16], P.metal, [0, 0, 0], 8),
+    cylinder(0.05, 0.06, 0.08, [-0.36, 0.96, -0.16], P.ceramic, [0, 0, 0], 10),
     cylinder(0.025, 0.025, 1.15, [0.43, 1.47, -0.2], P.metal, [0, 0, 0], 8),
     cylinder(0.055, 0.055, 0.1, [0.43, 2.08, -0.2], P.brass, [0, 0, 0], 8),
     torus(0.82, 0.025, [0, 0.14, 0], P.brass, [Math.PI / 2, 0, 0], 40)
@@ -233,7 +243,7 @@ function createSatellite() {
   group.userData.kind = 'satellite';
 
   const parts = [
-    box([1.2, 0.95, 0.95], [0, 0, 0], P.ivory),
+    cbox([1.2, 0.95, 0.95], [0, 0, 0], P.ivory, [0, 0, 0], 0.03),
     box([1.22, 0.38, 0.97], [0, -0.04, 0], P.brass),
     box([1.26, 0.07, 1.01], [0, 0.52, 0], P.metalDark),
     box([0.72, 0.06, 0.72], [0, 0.57, 0], P.metal),
@@ -984,6 +994,15 @@ export function buildUavScene(context, definition = context?.definition) {
 
   const gcsUplink = createGcsUplink(definition, assetObjects);
   root.add(gcsUplink.group);
+  const gcsAsset = definition.scene.assets.find((asset) => asset.kind === 'ground-station');
+  if (gcsAsset) {
+    root.add(createAccentLight({
+      color: 0xffb070,
+      intensity: 12,
+      distance: 18,
+      position: [gcsAsset.position[0], 1.7, gcsAsset.position[2]]
+    }));
+  }
   const airspace = createAirspaceEnvironment();
   const distantFarm = createDistantFarm();
   const landingPads = createLandingPads(definition);
@@ -1001,6 +1020,12 @@ export function buildUavScene(context, definition = context?.definition) {
     if (!object.isMesh) return;
     object.receiveShadow = true;
     object.castShadow = false;
+  });
+  distantFarm.traverse((object) => {
+    if (object.isMesh) {
+      object.castShadow = false;
+      object.receiveShadow = false;
+    }
   });
   root.add(airspace, distantFarm, landingPads, formationSectors, agricultureField, flightArcs, windVectors, spray.points, spray.cones);
 

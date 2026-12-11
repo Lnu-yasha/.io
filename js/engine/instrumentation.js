@@ -35,13 +35,13 @@ const STRIP_SPECS = {
 const FAN_SPECS = {
   sensor: { pos: [0, 0.8, 0], radius: 0.9, height: 0.78 },
   buoy: { pos: [0, 1.32, 0], radius: 0.55, height: 1.28, roles: ['ch'] },
-  'coastal-station': { pos: [-0.32, 2.05, -0.2], radius: 2.3, height: 2.0 }
+  'coastal-station': { pos: [-0.32, 2.05, -0.2], radius: 1.8, height: 2.0 }
 };
 
 const SWEEP_SPECS = {
   'ground-station': { pos: [-0.36, 1.99, -0.16], radius: 2.6, speed: 0.7 },
   vessel: { pos: [0, 1.95, -0.42], radius: 1.5, speed: 0.9 },
-  'coastal-station': { pos: [-0.32, 2.0, -0.2], radius: 2.2, speed: 0.6 }
+  'coastal-station': { pos: [-0.32, 2.0, -0.2], radius: 1.8, speed: 0.6 }
 };
 
 const ALERT = new THREE.Color(0xff7a62);
@@ -85,31 +85,32 @@ const DOMAIN_LABELS = {
 
 function createLabelTexture(code, name, color) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 96;
+  canvas.width = 320;
+  canvas.height = 120;
   const context = canvas.getContext('2d');
   if (!context) return null;
-  context.clearRect(0, 0, 256, 96);
+  context.clearRect(0, 0, 320, 120);
+  context.fillStyle = 'rgba(3, 12, 11, 0.82)';
+  context.fillRect(4, 4, 312, 112);
   context.strokeStyle = color;
-  context.globalAlpha = 0.55;
-  context.lineWidth = 2;
-  context.strokeRect(4, 4, 248, 88);
-  context.globalAlpha = 0.9;
-  context.beginPath();
-  context.moveTo(4, 24);
-  context.lineTo(4, 4);
-  context.lineTo(24, 4);
-  context.moveTo(232, 92);
-  context.lineTo(252, 92);
-  context.lineTo(252, 72);
-  context.stroke();
+  context.globalAlpha = 0.85;
+  context.lineWidth = 3;
+  context.strokeRect(4.5, 4.5, 311, 111);
   context.globalAlpha = 1;
+  context.beginPath();
+  context.moveTo(4, 30);
+  context.lineTo(4, 4);
+  context.lineTo(30, 4);
+  context.moveTo(290, 116);
+  context.lineTo(316, 116);
+  context.lineTo(316, 90);
+  context.stroke();
   context.fillStyle = color;
-  context.font = '600 44px "IBM Plex Mono", "Consolas", monospace';
-  context.fillText(code, 18, 58);
-  context.fillStyle = 'rgba(235,240,230,0.82)';
-  context.font = '400 15px "IBM Plex Mono", "Consolas", monospace';
-  context.fillText(name.split('').join('\u200a'), 108, 56);
+  context.font = '600 58px "IBM Plex Mono", "Consolas", monospace';
+  context.fillText(code, 20, 74);
+  context.fillStyle = 'rgba(244, 248, 242, 0.96)';
+  context.font = '500 19px "IBM Plex Mono", "Consolas", monospace';
+  context.fillText(name, 136, 70);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.minFilter = THREE.LinearFilter;
@@ -548,6 +549,7 @@ export function createInstrumentation(context, definition = context?.definition)
 
   /* ---------------------------- domain labels ---------------------------- */
   const domainNames = DOMAIN_LABELS[definition.id] || [];
+  const labelRoot = context.overlayPivot || root;
   const labelSprites = [];
   const tickPositions = [];
   const tickColors = [];
@@ -576,17 +578,19 @@ export function createInstrumentation(context, definition = context?.definition)
       map: texture,
       transparent: true,
       opacity: 0.82,
+      depthTest: false,
       depthWrite: false,
+      fog: false,
       toneMapped: false
     }));
     const baseY = topY + lift + 1.55;
     sprite.position.set(centerX, baseY, centerZ);
-    sprite.scale.set(1.3, 0.49, 1);
+    sprite.scale.set(1.62, 0.61, 1);
     sprite.userData.members = members;
     sprite.userData.phase = domain * 0.9;
     sprite.userData.tickOffset = tickPositions.length;
     sprite.name = `domain-label-D${domain + 1}`;
-    root.add(sprite);
+    labelRoot.add(sprite);
     labelSprites.push(sprite);
     const dim = color.clone().multiplyScalar(0.6);
     tickPositions.push(centerX, baseY - 0.72, centerZ, centerX, baseY - 0.3, centerZ);
@@ -602,13 +606,16 @@ export function createInstrumentation(context, definition = context?.definition)
         vertexColors: true,
         transparent: true,
         opacity: 0.4,
+        depthTest: false,
         depthWrite: false,
-        blending: THREE.AdditiveBlending
+        fog: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false
       })
     );
     ticks.name = 'domain-label-ticks';
     ticks.frustumCulled = false;
-    root.add(ticks);
+    labelRoot.add(ticks);
   }
 
   /* ------------------------------- holo core ------------------------------- */
@@ -688,6 +695,7 @@ export function createInstrumentation(context, definition = context?.definition)
   const bellyPoint = new THREE.Vector3();
   const bellyOffset = new THREE.Vector3(0, 0.14, 0.42);
   let stateRefreshClock = -1;
+  let labelFrame = 0;
 
   function assetMatrix(asset) {
     const object = assetObjects.get(asset.id);
@@ -905,41 +913,55 @@ export function createInstrumentation(context, definition = context?.definition)
       holo.userData.halo.scale.setScalar(pulse);
     }
 
+    labelFrame += 1;
+    const refreshPositions = labelFrame % 3 === 0 || labelFrame < 3;
     for (const sprite of labelSprites) {
-      const members = sprite.userData.members || [];
-      let sumX = 0;
-      let sumZ = 0;
-      let maxY = -Infinity;
-      for (const member of members) {
-        const object = assetObjects.get(member.id);
-        const x = object ? object.position.x : member.position[0];
-        const y = object ? object.position.y : member.position[1];
-        const z = object ? object.position.z : member.position[2];
-        sumX += x;
-        sumZ += z;
-        if (y > maxY) maxY = y;
+      if (refreshPositions) {
+        const members = sprite.userData.members || [];
+        let sumX = 0;
+        let sumZ = 0;
+        let maxY = -Infinity;
+        for (let index = 0; index < members.length; index += 1) {
+          const member = members[index];
+          const object = assetObjects.get(member.id);
+          const x = object ? object.position.x : member.position[0];
+          const y = object ? object.position.y : member.position[1];
+          const z = object ? object.position.z : member.position[2];
+          sumX += x;
+          sumZ += z;
+          if (y > maxY) maxY = y;
+        }
+        const count = members.length || 1;
+        sprite.userData.centerX = sumX / count;
+        sprite.userData.centerZ = sumZ / count;
+        sprite.userData.baseY = (Number.isFinite(maxY) ? maxY : 0) + lift + 1.55;
       }
-      const count = members.length || 1;
-      const centerX = sumX / count;
-      const centerZ = sumZ / count;
-      const baseY = (Number.isFinite(maxY) ? maxY : 0) + lift + 1.55;
+      const centerX = sprite.userData.centerX ?? sprite.position.x;
+      const centerZ = sprite.userData.centerZ ?? sprite.position.z;
+      const baseY = sprite.userData.baseY ?? sprite.position.y;
+      let sizeFactor = 1;
+      if (context.camera) {
+        const distance = sprite.position.distanceTo(context.camera.position);
+        sizeFactor = Math.min(2.6, Math.max(0.9, distance / 19));
+        const fade = Math.min(1, Math.max(0, (distance - 7) / 9));
+        sprite.material.opacity = fade * 0.9;
+        sprite.visible = fade > 0.02;
+      }
+      sprite.scale.set(1.62 * sizeFactor, 0.61 * sizeFactor, 1);
       sprite.position.set(
         centerX,
         baseY + Math.sin(clock * 0.6 + sprite.userData.phase) * 0.05,
         centerZ
       );
-      const offset = sprite.userData.tickOffset;
-      if (labelTickGeometry && offset !== undefined) {
-        const tick = labelTickGeometry.attributes.position;
-        tick.setXYZ(offset / 3, centerX, baseY - 0.72, centerZ);
-        tick.setXYZ(offset / 3 + 1, centerX, baseY - 0.3, centerZ);
-        tick.needsUpdate = true;
-      }
-      if (context.camera) {
-        const distance = sprite.position.distanceTo(context.camera.position);
-        const fade = Math.min(1, Math.max(0, (distance - 7) / 9));
-        sprite.material.opacity = fade * 0.82;
-        sprite.visible = fade > 0.02;
+      if (refreshPositions) {
+        const offset = sprite.userData.tickOffset;
+        if (labelTickGeometry && offset !== undefined) {
+          const tick = labelTickGeometry.attributes.position;
+          const drop = 0.78 * sizeFactor;
+          tick.setXYZ(offset / 3, centerX, baseY - drop, centerZ);
+          tick.setXYZ(offset / 3 + 1, centerX, baseY - drop + 0.42 * sizeFactor, centerZ);
+          tick.needsUpdate = true;
+        }
       }
     }
   }

@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three.module.js';
-import { createEngineLighting } from './assets.js';
+import { createEngineLighting, createSkyDome, createHaze } from './assets.js';
+import { PostPipeline } from './PostPipeline.js';
 
 const DEFAULT_CAMERA_POSITION = [0, 4.8, 17.6];
 const DEFAULT_CAMERA_LOOK_AT = [0, 1.2, 0];
@@ -8,6 +9,17 @@ const ASSET_STATES = new Set(['normal', 'degraded', 'malicious', 'isolated']);
 
 export function getQualityForViewport(width) {
   return Number(width) < 700 ? 'mobile' : 'desktop';
+}
+
+/** 'high' | 'balanced' | 'lite' — auto-detected, overridable with ?quality=… or ?post=… */
+function detectTier(width) {
+  const params = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+  const forced = params?.get('quality');
+  if (forced === 'high' || forced === 'balanced' || forced === 'lite') return forced;
+  if (params?.get('post') === 'lite') return 'lite';
+  const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+  if (width < 700 || (coarse && width < 1100)) return 'lite';
+  return 'balanced';
 }
 
 function viewportWidth() {
@@ -176,6 +188,31 @@ export class ObservatoryEngine {
       keyLight.target.position.set(0, 1.4, 0);
       this.scene.add(keyLight.target);
     }
+    this.sky = createSkyDome();
+    this.scene.add(this.sky);
+    this.haze = [];
+    for (let index = 0; index < 4; index += 1) {
+      const angle = (index / 4) * Math.PI * 2 + 0.6;
+      const sprite = createHaze({ opacity: 0.14 + (index % 2) * 0.05 });
+      sprite.position.set(Math.cos(angle) * 78, 5 + index * 1.5, Math.sin(angle) * 78);
+      this.scene.add(sprite);
+      this.haze.push(sprite);
+    }
+    const overlayParams = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+    this.overlayEnabled = overlayParams?.get('overlay') !== '0';
+    this.overlayScene = new THREE.Scene();
+    this.overlayPivot = new THREE.Group();
+    this.overlayPivot.name = 'overlay-pivot';
+    this.overlayScene.add(this.overlayPivot);
+    this.post = null;
+    this.postAllowed = true;
+    this.tier = null;
+    this.tierLocked = false;
+    this.perfWarm = 0;
+    this.perfFrames = 0;
+    this.perfTime = 0;
+    this.perfStrikes = 0;
+    this.initPostPipeline();
     this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
     this.clock = new THREE.Clock();
     this.raycaster = new THREE.Raycaster();
@@ -210,6 +247,7 @@ export class ObservatoryEngine {
       setAssetState: (id, state) => this.setAssetState(id, state),
       getAssetState: (asset) => this.getAssetState(asset),
       getEffectiveState: (asset) => this.getEffectiveAssetState(asset),
+      overlayPivot: this.overlayPivot,
       getReducedMotion: () => this.reducedMotion,
       definition: null
     };
@@ -283,6 +321,10 @@ export class ObservatoryEngine {
 
   loadScenario(definition, adapterFactory, options = {}) {
     if (!this.available || this.disposed) return;
+    this.perfWarm = 0;
+    this.perfFrames = 0;
+    this.perfTime = 0;
+    this.perfStrikes = 0;
     this.disposeScenario();
     this.definition = definition;
     this.preview = Boolean(options.preview);
@@ -303,6 +345,15 @@ export class ObservatoryEngine {
       this.context.assetObjects = new Map();
     }
     this.scene.add(this.adapter.root);
+    this.forceShadowUpdate = true;
+    if (this.renderer?.compile) {
+      try {
+        this.renderer.compile(this.scene, this.camera);
+        if (this.overlayScene) this.renderer.compile(this.overlayScene, this.camera);
+      } catch {
+        // Pre-compiling shaders is an optimisation only.
+      }
+    }
     this.resetClock();
     for (const asset of definition.scene.assets) this.assetStates.set(asset.id, asset.state);
     this.selectedAssetId = null;
@@ -601,6 +652,20 @@ export class ObservatoryEngine {
       this.autoYaw = 0;
       this.clearGlow(this.hoverGlow);
       this.clearGlow(this.selectedGlow);
+      if (this.overlayPivot) {
+        this.overlayPivot.traverse((object) => {
+          object.geometry?.dispose();
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          for (const material of materials) {
+            if (!material) continue;
+            for (const value of Object.values(material)) {
+              if (value?.isTexture && !this.sharedTextures?.has(value)) value.dispose();
+            }
+            material.dispose();
+          }
+        });
+        this.overlayPivot.clear();
+      }
     }
   }
 
@@ -693,8 +758,13 @@ export class ObservatoryEngine {
     this.camera.aspect = width / height;
     this.camera.fov = width < 700 ? 50 : 42;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 700 ? 1.5 : 1.75));
+    const tierCap = this.tier === 'lite' ? 1.25 : this.tier === 'high' ? 2 : width < 700 ? 1.5 : 1.75;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, tierCap));
     this.renderer.setSize(width, height, false);
+    if (this.post) {
+      const buffer = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+      this.post.setSize(buffer.x, buffer.y);
+    }
     this.quality = getQualityForViewport(viewportWidth());
     this.adapter?.setQuality?.(this.quality);
     this.applyQualitySettings();
@@ -703,11 +773,44 @@ export class ObservatoryEngine {
     this.invalidate();
   }
 
+  initPostPipeline() {
+    if (!this.renderer) return;
+    const params = typeof location === 'undefined' ? null : new URLSearchParams(location.search);
+    if (params?.get('post') === '0') this.postAllowed = false;
+    const floatOk = this.renderer.capabilities.isWebGL2 !== false
+      && (this.renderer.extensions.has('EXT_color_buffer_float')
+        || this.renderer.extensions.has('EXT_color_buffer_half_float'));
+    if (!floatOk) return;
+    this.post = new PostPipeline(this.renderer);
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.post.setSize(size.x, size.y);
+    this.renderer.info.autoReset = false;
+  }
+
   applyQualitySettings() {
     if (!this.renderer) return;
-    const desktop = this.quality === 'desktop';
-    this.renderer.shadowMap.enabled = desktop;
-    if (desktop) this.renderer.shadowMap.needsUpdate = true;
+    if (!this.tierLocked || !this.tier) this.tier = detectTier(viewportWidth());
+    const tier = this.tier;
+    const heavy = this.quality === 'desktop' && tier !== 'lite';
+    this.renderer.shadowMap.enabled = heavy;
+    if (heavy) this.renderer.shadowMap.needsUpdate = true;
+    if (this.post) {
+      this.post.enabled = heavy && this.postAllowed;
+      if (this.post.tier !== tier) this.post.setQuality(tier);
+    }
+    const keyLight = this.scene?.getObjectByName('key-light');
+    if (keyLight?.shadow) {
+      const size = tier === 'high' ? 2048 : 1024;
+      if (keyLight.shadow.mapSize.x !== size) {
+        keyLight.shadow.mapSize.set(size, size);
+        keyLight.shadow.map?.dispose();
+        keyLight.shadow.map = null;
+      }
+    }
+    if (this.canvas?.dataset) {
+      this.canvas.dataset.tier = tier;
+      this.canvas.dataset.post = this.post?.enabled ? tier : 'off';
+    }
   }
 
   startLoop() {
@@ -750,6 +853,7 @@ export class ObservatoryEngine {
     const delta = Math.min(rawDelta, 0.05);
     const canAnimate = !this.paused && !this.reducedMotion && !this.preview;
     if (canAnimate) this.frameState.time += delta;
+    if (canAnimate && this.post?.enabled) this.monitorPerformance(rawDelta);
     this.frameState.rawDelta = canAnimate ? Math.min(rawDelta, 0.5) : 0;
 
     const cameraMovingBefore = this.cameraPosition.distanceToSquared(this.desiredPosition) > 1e-8
@@ -788,8 +892,66 @@ export class ObservatoryEngine {
     if (canAnimate || cameraMoving || dragMoving) this.rafId = requestAnimationFrame(this.animate);
   }
 
+  monitorPerformance(rawDelta) {
+    this.perfWarm += 1;
+    if (this.perfWarm < 90) return;
+    if (rawDelta > 0.12) return;
+    this.perfFrames += 1;
+    this.perfTime += rawDelta;
+    if (this.perfFrames < 60) return;
+    const average = this.perfTime / this.perfFrames;
+    this.perfFrames = 0;
+    this.perfTime = 0;
+    if (average <= 0.027) {
+      this.perfStrikes = 0;
+      return;
+    }
+    this.perfStrikes += 1;
+    if (this.perfStrikes < 2) return;
+    this.perfStrikes = 0;
+    const order = ['high', 'balanced', 'lite'];
+    const index = order.indexOf(this.tier);
+    if (index < 0 || index >= order.length - 1) return;
+    this.tier = order[index + 1];
+    this.tierLocked = true;
+    this.applyQualitySettings();
+    this.resize();
+  }
+
   renderScene() {
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.info.reset();
+    const root = this.adapter?.root;
+    if (root && this.overlayPivot) {
+      this.overlayPivot.position.copy(root.position);
+      this.overlayPivot.quaternion.copy(root.quaternion);
+      this.overlayPivot.scale.copy(root.scale);
+    }
+    const hasOverlay = this.overlayEnabled !== false && Boolean(this.overlayPivot?.children.length);
+    const keyLight = this.scene.getObjectByName('key-light');
+    if (keyLight?.shadow && this.renderer.shadowMap.enabled) {
+      keyLight.shadow.autoUpdate = false;
+      this.shadowTick = (this.shadowTick + 1) % 2;
+      if (this.shadowTick === 0 || this.forceShadowUpdate) {
+        keyLight.shadow.needsUpdate = true;
+        this.forceShadowUpdate = false;
+      }
+    }
+    if (this.post?.enabled) {
+      this.post.render(
+        this.scene,
+        this.camera,
+        this.camera.position.distanceTo(this.cameraLookAt),
+        hasOverlay ? this.overlayScene : null
+      );
+    } else {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+      if (hasOverlay) {
+        this.renderer.autoClear = false;
+        this.renderer.render(this.overlayScene, this.camera);
+        this.renderer.autoClear = true;
+      }
+    }
     this.renderCount = (this.renderCount || 0) + 1;
     if (this.canvas?.dataset) {
       this.canvas.dataset.drawCalls = String(this.renderer.info?.render?.calls ?? 0);
@@ -1043,6 +1205,9 @@ export class ObservatoryEngine {
       this.available = false;
       this.glowMaterials?.hover?.dispose();
       this.glowMaterials?.selected?.dispose();
+      this.post?.dispose();
+      this.sky?.geometry?.dispose();
+      this.sky?.material?.dispose();
       this.environmentMap?.dispose();
       this.glowTexture?.dispose();
       this.sharedTextures?.clear();

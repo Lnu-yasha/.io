@@ -18,19 +18,19 @@ const DOMAIN_HEX = ['#6fe3c1', '#e2b25c', '#7fb7ff', '#f29b9b', '#b8d98d'];
 const TAU = Math.PI * 2;
 const SEGMENTS = 22;
 const LANE_OFFSET = 0.06;
-const EDGE_BASE_COLOR = new THREE.Color(0x76918a);
+const EDGE_BASE_COLOR = new THREE.Color(0x8fb0a8);
 const IVORY = new THREE.Color(0xffe9b5);
 const AMBER = new THREE.Color(0xe2b25c);
 const ALERT = new THREE.Color(0xff7a62);
 const TELEMETRY_COLOR = new THREE.Color(0x9fc3ba);
 const ACT_VISIBILITY = {
-  hero: { nodes: 0.32, links: 0.22, flow: 0.22, fault: 0.25 },
-  field: { nodes: 0.3, links: 0.22, flow: 0.2, fault: 0.25 },
-  hierarchy: { nodes: 0.85, links: 0.9, flow: 0.62, fault: 0.5 },
+  hero: { nodes: 0.48, links: 0.52, flow: 0.55, fault: 0.3 },
+  field: { nodes: 0.42, links: 0.42, flow: 0.42, fault: 0.3 },
+  hierarchy: { nodes: 0.9, links: 0.95, flow: 0.82, fault: 0.5 },
   topology: { nodes: 1, links: 1, flow: 1, fault: 0.9 },
-  cadence: { nodes: 0.72, links: 0.82, flow: 1, fault: 0.55 },
-  state: { nodes: 0.86, links: 0.82, flow: 0.62, fault: 1 },
-  evidence: { nodes: 0.55, links: 0.5, flow: 0.5, fault: 0.6 }
+  cadence: { nodes: 0.8, links: 0.9, flow: 1, fault: 0.55 },
+  state: { nodes: 0.9, links: 0.9, flow: 0.8, fault: 1 },
+  evidence: { nodes: 0.7, links: 0.72, flow: 0.78, fault: 0.6 }
 };
 const ROLE_SCALE = { gmc: 1.55, ch: 1.18, cm: 0.92 };
 const ROLE_HALO = { gmc: 0.88, ch: 0.64, cm: 0.44 };
@@ -328,6 +328,15 @@ export function createNetworkOverlay(context, definition = context.definition) {
     runtimeState: node.state
   }));
 
+  for (const runtime of nodeRuntime) {
+    runtime.node.__runtime = runtime;
+    runtime.healthProxy = { ...runtime.node };
+    runtime.effTime = -1;
+    runtime.effState = null;
+    runtime.effQuality = null;
+    runtime.effCycle = null;
+  }
+
   const coreMaterial = new THREE.MeshBasicMaterial({
     color: 0xffffff,
     transparent: true,
@@ -458,27 +467,27 @@ export function createNetworkOverlay(context, definition = context.definition) {
   for (const runtime of runtimeEdges) {
     const { edge } = runtime;
     const density = clamp(edge.density, 0.8, 2.6);
-    const syncCount = clamp(Math.round(3 + density * 1.7), 3, 9);
+    const syncCount = clamp(Math.round(4 + density * 1.9), 4, 10);
     for (let i = 0; i < syncCount; i += 1) {
       particles.push({
         edge: runtime,
         lane: 0,
         dir: 1,
         phase: (i / syncCount + random() * 0.35) % 1,
-        trail: 0.045 + random() * 0.05,
+        trail: 0.06 + random() * 0.06,
         speedJitter: 0.9 + random() * 0.2,
         kind: edge.kind === 'reference' ? 'reference' : 'sync'
       });
     }
     if (runtime.hasLaneB) {
-      const telemetryCount = clamp(Math.round(1 + edge.rate * 0.9), 1, 5);
+      const telemetryCount = clamp(Math.round(2 + edge.rate), 2, 6);
       for (let i = 0; i < telemetryCount; i += 1) {
         particles.push({
           edge: runtime,
           lane: 1,
           dir: -1,
           phase: (i / telemetryCount + random() * 0.4) % 1,
-          trail: 0.035 + random() * 0.03,
+          trail: 0.05 + random() * 0.04,
           speedJitter: 0.9 + random() * 0.2,
           kind: 'telemetry'
         });
@@ -508,7 +517,7 @@ export function createNetworkOverlay(context, definition = context.definition) {
   headGeometry.setAttribute('position', new THREE.BufferAttribute(headPositions, 3));
   headGeometry.setAttribute('color', new THREE.BufferAttribute(headColors, 3));
   const headMaterial = new THREE.PointsMaterial({
-    size: 0.3,
+    size: 0.34,
     map: context.glowTexture || null,
     transparent: true,
     opacity: 0,
@@ -530,7 +539,7 @@ export function createNetworkOverlay(context, definition = context.definition) {
       blending: THREE.AdditiveBlending,
       toneMapped: false
     }),
-    Math.max(1, topology.referenceEdges.length)
+    Math.max(1, topology.edges.length)
   );
   ringPulses.name = 'ring-pulses';
   ringPulses.frustumCulled = false;
@@ -674,19 +683,35 @@ export function createNetworkOverlay(context, definition = context.definition) {
     };
   }
 
-  function effectiveNodeState(node, time) {
+  function resolveNode(node, time) {
+    const runtime = node.__runtime;
+    if (runtime && runtime.effTime === time) return runtime;
     const override = context.getAssetState?.(node.asset);
-    if (override && override !== 'normal' && override !== 'degraded') return override;
-    return nodeLifecycle(node, time)?.state ?? (override ?? node.state);
+    let state;
+    let quality;
+    let cycle = null;
+    if (override && override !== 'normal' && override !== 'degraded') {
+      state = override;
+      quality = override === 'isolated' ? 4 : override === 'malicious' ? 12 : node.linkQuality;
+    } else {
+      cycle = nodeLifecycle(node, time);
+      state = cycle?.state ?? (override ?? node.state);
+      quality = cycle?.quality ?? node.linkQuality;
+    }
+    const slot = runtime || {};
+    slot.effTime = time;
+    slot.effState = state;
+    slot.effQuality = quality;
+    slot.effCycle = cycle;
+    return slot;
+  }
+
+  function effectiveNodeState(node, time) {
+    return resolveNode(node, time).effState;
   }
 
   function effectiveNodeQuality(node, time) {
-    const override = context.getAssetState?.(node.asset);
-    if (override && override !== 'normal' && override !== 'degraded') {
-      if (override === 'isolated') return 4;
-      if (override === 'malicious') return 12;
-    }
-    return nodeLifecycle(node, time)?.quality ?? node.linkQuality;
+    return resolveNode(node, time).effQuality;
   }
 
   function effectiveEdgeQuality(edge, time) {
@@ -856,12 +881,13 @@ export function createNetworkOverlay(context, definition = context.definition) {
     streakGeometry.setDrawRange(0, limit * 2);
     headGeometry.setDrawRange(0, limit);
 
-    ringPulses.count = topology.referenceEdges.length;
-    for (let index = 0; index < topology.referenceEdges.length; index += 1) {
-      const runtime = runtimeEdges[edgeIndexById.get(topology.referenceEdges[index].id)];
+    ringPulses.count = runtimeEdges.length;
+    for (let index = 0; index < runtimeEdges.length; index += 1) {
+      const runtime = runtimeEdges[index];
       const t = (flowTime * (1 / (runtime.edge.cadence * 1.05)) * 0.9 + index * 0.23) % 1;
       sampleLane(runtime, 0, t, headPoint);
-      const scale = (0.7 + t * 1.9) * (runtime.emphasis > 0.4 ? 1 : 0.75);
+      const reference = runtime.edge.kind === 'reference';
+      const scale = (0.7 + t * 1.9) * (runtime.emphasis > 0.4 ? 1 : 0.75) * (reference ? 1 : 0.72);
       dummy.position.copy(headPoint);
       dummy.rotation.set(Math.PI / 2, 0, 0);
       dummy.scale.setScalar(scale);
@@ -906,7 +932,8 @@ export function createNetworkOverlay(context, definition = context.definition) {
     const runtimeQuality = effectiveNodeQuality(node, time);
     runtime.runtimeState = runtimeState;
     runtime.runtimeQuality = runtimeQuality;
-    const health = nodeHealthAt({ ...node, linkQuality: runtimeQuality }, runtimeState, time);
+    runtime.healthProxy.linkQuality = runtimeQuality;
+    const health = nodeHealthAt(runtime.healthProxy, runtimeState, time);
     runtime.health = health;
     const base = domainColors[node.domain % domainColors.length] || domainColors[0];
     let color = base.clone();
@@ -996,7 +1023,7 @@ export function createNetworkOverlay(context, definition = context.definition) {
       if (linkFilter !== 'all' && runtime.edge.kind !== linkFilter) emphasis = Math.min(emphasis, 0.07);
       if (historyEdges.has(runtime.edge.id)) emphasis = Math.max(emphasis, 1.35);
       runtime.emphasis = emphasis;
-      let structural = EDGE_BASE_COLOR.clone().multiplyScalar(0.7);
+      let structural = EDGE_BASE_COLOR.clone().multiplyScalar(0.95);
       if (status === 'strained') structural = mixToward(structural, AMBER, 0.4);
       else if (status === 'congested') structural = AMBER.clone().multiplyScalar(0.7);
       else if (status === 'interrupted') structural = ALERT.clone().multiplyScalar(0.55);
@@ -1231,7 +1258,9 @@ export function createNetworkOverlay(context, definition = context.definition) {
     const effectiveState = effectiveNodeState(node, time);
     const effectiveQuality = effectiveNodeQuality(node, time);
     const cycle = nodeLifecycle(node, time);
-    const health = nodeHealthAt({ ...node, linkQuality: effectiveQuality }, effectiveState, time);
+    const proxy = node.__runtime?.healthProxy;
+    if (proxy) proxy.linkQuality = effectiveQuality;
+    const health = nodeHealthAt(proxy || { ...node, linkQuality: effectiveQuality }, effectiveState, time);
     const relations = directRelations(topology, assetId);
     const impact = collectDownstream(topology, assetId);
     const chain = findUpstreamChain(topology, assetId);
@@ -1311,7 +1340,10 @@ export function createNetworkOverlay(context, definition = context.definition) {
         domain: runtime.node.domain,
         state,
         quality: Math.round(nodeQuality),
-        health: nodeHealthAt({ ...runtime.node, linkQuality: nodeQuality }, state, time),
+        health: (() => {
+          runtime.healthProxy.linkQuality = nodeQuality;
+          return nodeHealthAt(runtime.healthProxy, state, time);
+        })(),
         degree: runtime.node.degree,
         compensation: cycle && cycle.phase !== 'nominal'
           ? { phase: cycle.phase, progress: cycle.progress, remaining: cycle.remaining }
@@ -1486,7 +1518,7 @@ export function createNetworkOverlay(context, definition = context.definition) {
     stalkGeometry.attributes.position.needsUpdate = true;
     baseRings.instanceMatrix.needsUpdate = true;
 
-    linksMaterial.opacity = visibility.links * 0.42;
+    linksMaterial.opacity = visibility.links * 0.62;
     streakMaterial.opacity = visibility.flow * 0.95;
     headMaterial.opacity = visibility.flow;
     ringPulses.material.opacity = visibility.flow * 0.65;

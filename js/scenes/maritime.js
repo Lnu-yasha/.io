@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import {
   MODEL_PALETTE as P,
+  chamferBoxGeometry,
   createModelMaterial,
   createModelMesh,
   disposeObject,
@@ -14,6 +15,7 @@ const ACOUSTIC_INTERVALS = [14, 12, 10, 8, 6];
 const VESSEL_PATH_RADIUS_X = 13.8;
 const VESSEL_PATH_RADIUS_Z = 12.6;
 const VESSEL_PATH_PERIOD = 56;
+const SHORE_OFFSET_Z = -2.8;
 
 const box = (size, position, color, rotation = [0, 0, 0]) => modelPart(
   new THREE.BoxGeometry(...size), color, position, rotation
@@ -26,6 +28,9 @@ const torus = (radius, tube, position, color, rotation = [0, 0, 0], segments = 2
 );
 const sphere = (radius, position, color, scale = [1, 1, 1]) => modelPart(
   new THREE.SphereGeometry(radius, 10, 7), color, position, [0, 0, 0], scale
+);
+const cbox = (size, position, color, rotation = [0, 0, 0], bevel = 0.03) => modelPart(
+  chamferBoxGeometry(size[0], size[1], size[2], bevel), color, position, rotation
 );
 
 function addStatusLight(group, position, renderStatusLight, scale = 1) {
@@ -125,6 +130,7 @@ export function createBuoy({ renderStatusLight = true } = {}) {
     box([0.16, 0.016, 0.016], [0.12, 0.95, 0], P.metalDark),
     cylinder(0.055, 0.075, 0.1, [-0.16, 0.9, 0], P.metalDark, [0, 0, 0], 10),
     sphere(0.06, [-0.16, 0.97, 0], P.glass),
+    box([0.05, 0.03, 0.05], [0.12, 0.86, 0], P.emissiveAmber),
     cylinder(0.012, 0.012, 0.2, [0.2, 0.8, 0], P.metal, [0, 0, 0], 5)
   ], 'beacon'));
 
@@ -156,7 +162,7 @@ export function createVessel({ renderStatusLight = true } = {}) {
   group.add(hull);
 
   const cabin = createModelMesh([
-    box([0.94, 0.48, 1.0], [0, 0.72, -0.32], P.ivory),
+    cbox([0.94, 0.48, 1.0], [0, 0.72, -0.32], P.ivory, [0, 0, 0], 0.03),
     box([1.02, 0.08, 1.08], [0, 1.0, -0.32], P.metal),
     box([0.72, 0.2, 0.035], [0, 0.8, 0.195], P.glass),
     box([0.035, 0.2, 0.62], [-0.48, 0.8, -0.28], P.glass),
@@ -283,7 +289,9 @@ function createCoastalStation({ renderStatusLight = true } = {}) {
 
   group.add(createModelMesh([
     box([2.3, 0.18, 1.8], [0, 0.09, 0], P.metalDark),
-    box([1.12, 0.72, 0.84], [0, 0.52, -0.12], P.body),
+    cbox([1.12, 0.72, 0.84], [0, 0.52, -0.12], P.body, [0, 0, 0], 0.03),
+    box([0.05, 0.02, 0.02], [0.55, 0.45, 0.52], P.emissiveCyan),
+    box([0.05, 0.02, 0.02], [0.7, 0.45, 0.52], P.emissiveAmber),
     box([1.2, 0.08, 0.92], [0, 0.92, -0.12], P.metal),
     box([0.62, 0.26, 0.035], [0, 0.62, 0.315], P.glass),
     box([0.34, 0.16, 0.04], [0.28, 0.4, 0.32], P.ivory),
@@ -330,6 +338,7 @@ function createCoastalStation({ renderStatusLight = true } = {}) {
 function createDistantShore() {
   const group = new THREE.Group();
   group.name = 'distant-shore';
+  group.position.z = SHORE_OFFSET_Z;
   const parts = [];
   const ridge = [
     [-13.4, 3.6, 1.2], [-9.8, 3.2, 0.9], [-6.4, 3.8, 1.4],
@@ -366,8 +375,9 @@ function waveHeight(x, z, time) {
 }
 
 function createOcean() {
-  const geometry = new THREE.PlaneGeometry(34, 28, 48, 40);
+  const geometry = new THREE.PlaneGeometry(40, 36, 56, 50);
   geometry.rotateX(-Math.PI / 2);
+  geometry.translate(0, 0, -4);
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
@@ -418,31 +428,65 @@ function createOcean() {
   return ocean;
 }
 
-function vesselPathFor(asset) {
-  const baseAngle = Math.atan2(asset.position[2] / VESSEL_PATH_RADIUS_Z, asset.position[0] / VESSEL_PATH_RADIUS_X);
-  return {
-    baseAngle,
-    centerX: asset.position[0] - Math.cos(baseAngle) * VESSEL_PATH_RADIUS_X,
-    centerZ: asset.position[2] - Math.sin(baseAngle) * VESSEL_PATH_RADIUS_Z
+const pathPointA = { x: 0, z: 0 };
+const pathPointB = { x: 0, z: 0 };
+const vesselPoint = { x: 0, z: 0 };
+
+function createVesselPath(vesselAsset) {
+  const baseAngle = Math.atan2(vesselAsset.position[2] / VESSEL_PATH_RADIUS_Z, vesselAsset.position[0] / VESSEL_PATH_RADIUS_X);
+  const centerX = vesselAsset.position[0] - Math.cos(baseAngle) * VESSEL_PATH_RADIUS_X;
+  const centerZ = vesselAsset.position[2] - Math.sin(baseAngle) * VESSEL_PATH_RADIUS_Z;
+
+  const pointAt = (angle, target) => {
+    const radius = 1 / Math.sqrt(
+      (Math.cos(angle) / VESSEL_PATH_RADIUS_X) ** 2 + (Math.sin(angle) / VESSEL_PATH_RADIUS_Z) ** 2
+    );
+    target.x = centerX + Math.cos(angle) * radius;
+    target.z = centerZ + Math.sin(angle) * radius;
+    return target;
   };
+
+  const headingAt = (angle) => {
+    pointAt(angle - 1e-3, pathPointA);
+    pointAt(angle + 1e-3, pathPointB);
+    return Math.atan2(pathPointB.x - pathPointA.x, pathPointB.z - pathPointA.z);
+  };
+
+  const samples = 360;
+  const lengths = new Float32Array(samples + 1);
+  const previous = pointAt(baseAngle, { x: 0, z: 0 });
+  const current = { x: 0, z: 0 };
+  for (let index = 1; index <= samples; index += 1) {
+    pointAt(baseAngle + (index / samples) * TAU, current);
+    lengths[index] = lengths[index - 1] + Math.hypot(current.x - previous.x, current.z - previous.z);
+    previous.x = current.x;
+    previous.z = current.z;
+  }
+  const totalLength = lengths[samples];
+
+  const angleAtFraction = (fraction) => {
+    const travelled = (((fraction % 1) + 1) % 1) * totalLength;
+    let low = 0;
+    let high = samples;
+    while (high - low > 1) {
+      const middle = (low + high) >> 1;
+      if (lengths[middle] <= travelled) low = middle;
+      else high = middle;
+    }
+    const span = lengths[high] - lengths[low];
+    const ratio = span > 0 ? (travelled - lengths[low]) / span : 0;
+    return baseAngle + ((low + ratio) / samples) * TAU;
+  };
+
+  return { baseAngle, pointAt, headingAt, angleAtFraction };
 }
 
-function tangentAngle(angle) {
-  return Math.atan2(
-    -VESSEL_PATH_RADIUS_X * Math.sin(angle),
-    VESSEL_PATH_RADIUS_Z * Math.cos(angle)
-  );
-}
-
-function createVesselPath(path) {
+function createVesselPathLine(path) {
   const points = [];
-  for (let index = 0; index < 96; index += 1) {
-    const angle = (index / 96) * TAU;
-    points.push(new THREE.Vector3(
-      path.centerX + Math.cos(angle) * VESSEL_PATH_RADIUS_X,
-      0.045,
-      path.centerZ + Math.sin(angle) * VESSEL_PATH_RADIUS_Z
-    ));
+  const point = { x: 0, z: 0 };
+  for (let index = 0; index < 180; index += 1) {
+    path.pointAt((index / 180) * TAU, point);
+    points.push(new THREE.Vector3(point.x, 0.045, point.z));
   }
   const geometry = new THREE.BufferGeometry().setFromPoints(points);
   const material = new THREE.LineBasicMaterial({
@@ -672,7 +716,7 @@ export function buildMaritimeScene(context, definition = context?.definition) {
         phase: buoys.length * 0.73
       });
     } else if (asset.kind === 'vessel') {
-      const path = vesselPathFor(asset);
+      const path = createVesselPath(asset);
       vesselBinding = {
         asset,
         object,
@@ -697,10 +741,16 @@ export function buildMaritimeScene(context, definition = context?.definition) {
 
   const ocean = createOcean();
   const distantShore = createDistantShore();
-  const vesselPath = vesselBinding ? createVesselPath(vesselBinding.path) : null;
+  const vesselPath = vesselBinding ? createVesselPathLine(vesselBinding.path) : null;
   const { mesh: statusLights, bindings: lightBindings } = createStatusLights(definition, assetObjects);
   const { mesh: acousticPulses, bindings: acousticBindings } = createAcousticPulses(definition, assetObjects);
   const degradedLink = createDegradedLink();
+  distantShore.traverse((object) => {
+    if (object.isMesh) {
+      object.castShadow = false;
+      object.receiveShadow = false;
+    }
+  });
   root.add(ocean, distantShore);
   if (vesselPath) root.add(vesselPath);
   root.add(statusLights, acousticPulses, degradedLink);
@@ -770,9 +820,10 @@ export function buildMaritimeScene(context, definition = context?.definition) {
   function updateVessel(time) {
     if (!vesselBinding) return;
     const { object, path, basePosition, baseRotation } = vesselBinding;
-    const angle = path.baseAngle + (time / VESSEL_PATH_PERIOD) * TAU;
-    const pathX = path.centerX + Math.cos(angle) * VESSEL_PATH_RADIUS_X;
-    const pathZ = path.centerZ + Math.sin(angle) * VESSEL_PATH_RADIUS_Z;
+    const angle = path.angleAtFraction(time / VESSEL_PATH_PERIOD);
+    path.pointAt(angle, vesselPoint);
+    const pathX = vesselPoint.x;
+    const pathZ = vesselPoint.z;
     const wave = waveHeight(pathX, pathZ, time);
     const waveAtStart = waveHeight(basePosition.x, basePosition.z, 0);
     const slopeX = waveHeight(pathX + 0.4, pathZ, time) - waveHeight(pathX - 0.4, pathZ, time);
@@ -784,7 +835,7 @@ export function buildMaritimeScene(context, definition = context?.definition) {
     object.position.set(pathX, basePosition.y + (wave - waveAtStart), pathZ);
     object.rotation.set(
       baseRotation.x + (slopeX - slopeXAtStart) * 0.08,
-      tangentAngle(angle),
+      path.headingAt(angle),
       baseRotation.z + (slopeZ - slopeZAtStart) * 0.08
     );
   }

@@ -110,6 +110,18 @@
       var retry = document.getElementById('bootRetry');
       if (!screen || !status || !bar || !retry) return;
 
+      var importMapOk = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'));
+      var webgl2Ok = false;
+      try { webgl2Ok = !!document.createElement('canvas').getContext('webgl2'); } catch (error) { webgl2Ok = false; }
+      if (!importMapOk || !webgl2Ok) {
+        status.textContent = !importMapOk
+          ? '浏览器版本过低：请升级到支持 import map 的浏览器'
+          : '当前设备不支持 WebGL2，无法显示三维场景';
+        screen.classList.add('is-error');
+        retry.hidden = false;
+        return;
+      }
+
       var inertTargets = ['.skip-link', '.topbar', '#app', '#controls']
         .map(function (selector) { return document.querySelector(selector); })
         .filter(Boolean);

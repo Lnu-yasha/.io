@@ -1,6 +1,9 @@
 import * as THREE from '../../vendor/three.module.js';
 import {
   MODEL_PALETTE as P,
+  chamferBoxGeometry,
+  createAccentLight,
+  createLightShaft,
   createModelMaterial,
   createModelMesh,
   disposeObject,
@@ -19,6 +22,9 @@ const cylinder = (radiusTop, radiusBottom, height, position, color, rotation = [
 const torus = (radius, tube, position, color, rotation = [0, 0, 0], segments = 24) => modelPart(
   new THREE.TorusGeometry(radius, tube, 5, segments), color, position, rotation
 );
+const cbox = (size, position, color, rotation = [0, 0, 0], bevel = 0.03) => modelPart(
+  chamferBoxGeometry(size[0], size[1], size[2], bevel), color, position, rotation
+);
 
 function addStatusLight(group, position, scale = 1) {
   const marker = new THREE.Object3D();
@@ -36,27 +42,37 @@ export function createMachineCell() {
   group.userData.kind = 'cnc';
 
   const body = createModelMesh([
-    box([1.55, 0.18, 1.25], [0, 0.09, 0], P.metalDark),
-    box([1.28, 1.28, 0.98], [0, 0.8, 0], P.body),
-    box([1.36, 0.12, 1.04], [0, 1.48, 0], P.metal),
-    box([0.96, 0.84, 0.05], [0, 0.84, 0.51], P.panel),
-    box([0.68, 0.46, 0.025], [0, 0.96, 0.545], P.glass),
-    box([0.05, 0.84, 0.06], [-0.5, 0.84, 0.54], P.metal),
-    box([0.05, 0.84, 0.06], [0.5, 0.84, 0.54], P.metal),
-    box([0.96, 0.05, 0.06], [0, 1.27, 0.54], P.metal),
-    box([0.96, 0.05, 0.06], [0, 0.41, 0.54], P.metal),
-    cylinder(0.12, 0.12, 0.3, [0, 0.72, 0.64], P.metal, [Math.PI / 2, 0, 0]),
-    cylinder(0.05, 0.05, 0.34, [0, 0.72, 0.67], P.brass, [Math.PI / 2, 0, 0]),
-    box([0.38, 0.3, 0.08], [0.43, 1.14, 0.55], P.ivory),
-    box([0.24, 0.12, 0.02], [0.43, 1.18, 0.6], P.panel),
-    cylinder(0.025, 0.025, 0.03, [0.35, 1.05, 0.61], P.brass, [Math.PI / 2, 0, 0], 8),
-    cylinder(0.025, 0.025, 0.03, [0.5, 1.05, 0.61], P.bodyDark, [Math.PI / 2, 0, 0], 8),
+    cbox([1.55, 0.18, 1.25], [0, 0.09, 0], P.metalDark, [0, 0, 0], 0.02),
+    cbox([1.28, 1.28, 0.5], [0, 0.8, -0.24], P.body, [0, 0, 0], 0.03),
+    cbox([0.16, 1.28, 0.48], [-0.56, 0.8, 0.25], P.body, [0, 0, 0], 0.02),
+    cbox([0.16, 1.28, 0.48], [0.56, 0.8, 0.25], P.body, [0, 0, 0], 0.02),
+    cbox([0.96, 0.2, 0.48], [0, 1.34, 0.25], P.body, [0, 0, 0], 0.02),
+    cbox([0.96, 0.24, 0.48], [0, 0.3, 0.25], P.body, [0, 0, 0], 0.02),
+    cbox([1.36, 0.12, 1.04], [0, 1.48, 0], P.metal, [0, 0, 0], 0.02),
+    box([0.96, 0.9, 0.04], [0, 0.84, 0.02], P.bodyDark),
+    box([0.96, 0.04, 0.44], [0, 0.43, 0.25], P.metalDark),
+    cylinder(0.16, 0.16, 0.1, [0, 0.5, 0.14], P.metal, [0, 0, 0], 14),
+    cylinder(0.09, 0.09, 0.16, [0, 0.56, 0.26], P.brass, [0, 0, 0], 12),
+    cylinder(0.06, 0.08, 0.34, [0, 1.08, 0.28], P.metal, [0, 0, 0], 10),
+    cylinder(0.09, 0.09, 0.02, [0, 0.9, 0.28], P.emissiveCyan, [0, 0, 0], 12),
+    box([0.7, 0.02, 0.03], [0, 1.22, 0.32], P.emissiveCyan),
+    box([0.96, 0.86, 0.02], [0, 0.84, 0.5], P.glass),
+    box([0.05, 0.86, 0.06], [-0.5, 0.84, 0.52], P.metal),
+    box([0.05, 0.86, 0.06], [0.5, 0.84, 0.52], P.metal),
+    box([0.96, 0.05, 0.06], [0, 1.27, 0.52], P.metal),
+    box([0.96, 0.05, 0.06], [0, 0.41, 0.52], P.metal),
+    cbox([0.3, 0.32, 0.07], [0.56, 1.14, 0.52], P.ivory, [0, 0, 0], 0.012),
+    box([0.2, 0.12, 0.02], [0.56, 1.18, 0.565], P.panel),
+    cylinder(0.025, 0.025, 0.03, [0.5, 1.05, 0.56], P.brass, [Math.PI / 2, 0, 0], 8),
+    cylinder(0.025, 0.025, 0.03, [0.6, 1.05, 0.56], P.bodyDark, [Math.PI / 2, 0, 0], 8),
+    box([0.03, 0.03, 0.02], [0.62, 1.08, 0.565], P.emissiveAmber),
     box([0.06, 0.5, 0.7], [-0.67, 0.86, -0.05], P.metalDark),
     box([0.06, 0.5, 0.7], [0.67, 0.86, -0.05], P.metalDark),
+    box([0.02, 0.42, 0.5], [-0.705, 0.86, -0.05], P.carbon),
+    box([0.02, 0.42, 0.5], [0.705, 0.86, -0.05], P.carbon),
     cylinder(0.07, 0.09, 0.28, [-0.38, 1.66, -0.22], P.metalDark),
     box([0.5, 0.04, 0.08], [0, 0.2, 0.66], P.brass),
     box([0.5, 0.04, 0.08], [0, 0.2, -0.66], P.brass),
-    // structural plinth, feet, vents, gantry rail and rear conduit
     box([1.7, 0.04, 1.38], [0, 0.03, 0], P.metalDark),
     cylinder(0.05, 0.06, 0.07, [-0.7, 0.05, 0.54], P.metal, [0, 0, 0], 8),
     cylinder(0.05, 0.06, 0.07, [0.7, 0.05, 0.54], P.metal, [0, 0, 0], 8),
@@ -71,6 +87,7 @@ export function createMachineCell() {
     cylinder(0.035, 0.035, 1.32, [-0.6, 0.68, -0.56], P.cable, [0, 0, 0], 8),
     box([0.12, 0.05, 0.2], [-0.6, 1.32, -0.5], P.metalDark),
     cylinder(0.016, 0.016, 0.2, [0.55, 1.66, 0.3], P.metal, [0, 0, 0], 6),
+    cylinder(0.04, 0.05, 0.06, [0.55, 1.7, 0.3], P.ceramic, [0, 0, 0], 10),
     cylinder(0.03, 0.03, 0.05, [0.55, 1.76, 0.3], P.brass, [0, 0, 0], 8)
   ], 'body');
   group.add(body);
@@ -169,9 +186,12 @@ export function createAgv() {
   group.userData.kind = 'agv';
 
   const body = createModelMesh([
-    box([1.02, 0.22, 1.38], [0, 0.27, 0], P.metalDark),
-    box([0.86, 0.26, 1.12], [0, 0.49, 0], P.body),
-    box([0.94, 0.08, 1.2], [0, 0.66, 0], P.metal),
+    cbox([1.02, 0.22, 1.38], [0, 0.27, 0], P.metalDark, [0, 0, 0], 0.03),
+    cbox([0.86, 0.26, 1.12], [0, 0.49, 0], P.body, [0, 0, 0], 0.03),
+    cbox([0.94, 0.08, 1.2], [0, 0.66, 0], P.metal, [0, 0, 0], 0.02),
+    box([0.7, 0.02, 0.9], [0, 0.71, 0], P.carbon),
+    box([0.1, 0.04, 0.02], [-0.3, 0.42, 0.735], P.emissiveCyan),
+    box([0.1, 0.04, 0.02], [0.3, 0.42, 0.735], P.emissiveCyan),
     box([0.9, 0.1, 0.12], [0, 0.34, 0.73], P.rubber),
     box([0.9, 0.1, 0.12], [0, 0.34, -0.73], P.rubber),
     box([0.66, 0.16, 0.06], [0, 0.48, 0.72], P.panel),
@@ -216,7 +236,7 @@ export function createAgv() {
   group.add(wheels);
 
   const cargo = createModelMesh([
-    box([0.58, 0.36, 0.66], [0, 0.88, -0.05], P.ivory),
+    cbox([0.58, 0.36, 0.66], [0, 0.88, -0.05], P.ivory, [0, 0, 0], 0.03),
     box([0.62, 0.05, 0.7], [0, 1.08, -0.05], P.metal),
     box([0.06, 0.38, 0.7], [-0.18, 0.88, -0.05], P.brass),
     box([0.06, 0.38, 0.7], [0.18, 0.88, -0.05], P.brass)
@@ -243,11 +263,14 @@ export function createGateway({ gmc = false } = {}) {
   const parts = [
     box([0.92, 0.14, 0.72], [0, 0.07, 0], P.metalDark),
     box([1.0, 0.035, 0.8], [0, 0.02, 0], P.metal),
-    box([0.72, gmc ? 1.55 : 1.28, 0.56], [0, gmc ? 0.86 : 0.72, 0], P.body),
+    cbox([0.72, gmc ? 1.55 : 1.28, 0.56], [0, gmc ? 0.86 : 0.72, 0], P.body, [0, 0, 0], 0.03),
     box([0.78, 0.1, 0.62], [0, gmc ? 1.66 : 1.39, 0], P.metal),
     box([0.46, 0.32, 0.035], [0, gmc ? 1.18 : 0.98, 0.3], P.panel),
     box([0.34, 0.2, 0.02], [0, gmc ? 1.18 : 0.98, 0.325], P.glass),
     box([0.5, 0.16, 0.04], [0, 0.58, 0.3], P.ivory),
+    box([0.78, 0.14, 0.62], [0, 0.22, 0], P.carbon),
+    box([0.05, 0.02, 0.02], [-0.14, 0.62, 0.325], P.emissiveCyan),
+    box([0.05, 0.02, 0.02], [0.0, 0.62, 0.325], P.emissiveAmber),
     box([0.36, 0.012, 0.012], [0, 0.75, 0.283], P.metalDark),
     box([0.36, 0.012, 0.012], [0, 0.82, 0.283], P.metalDark),
     box([0.36, 0.012, 0.012], [0, 0.89, 0.283], P.metalDark),
@@ -286,34 +309,37 @@ export function createSensorCabinet() {
   group.userData.kind = 'sensor-cabinet';
 
   const body = createModelMesh([
-    box([0.62, 0.1, 0.5], [0, 0.05, 0], P.metalDark),
-    box([0.52, 1.18, 0.4], [0, 0.68, 0], P.body),
-    box([0.44, 1.02, 0.035], [0, 0.7, 0.22], P.panel),
-    box([0.28, 0.18, 0.025], [0, 0.98, 0.245], P.glass),
-    box([0.06, 0.16, 0.04], [0.16, 0.7, 0.25], P.metal),
+    cbox([0.62, 0.1, 0.5], [0, 0.05, 0], P.metalDark, [0, 0, 0], 0.015),
+    cbox([0.52, 1.18, 0.3], [0, 0.68, -0.05], P.body, [0, 0, 0], 0.02),
+    box([0.44, 1.0, 0.02], [0, 0.7, -0.19], P.bodyDark),
+    box([0.36, 0.22, 0.02], [0, 0.45, 0.06], P.carbon),
+    box([0.36, 0.22, 0.02], [0, 0.75, 0.06], P.carbon),
+    box([0.36, 0.22, 0.02], [0, 1.05, 0.06], P.carbon),
+    box([0.05, 0.02, 0.02], [-0.1, 0.47, 0.075], P.emissiveCyan),
+    box([0.05, 0.02, 0.02], [0.08, 0.77, 0.075], P.emissiveAmber),
+    box([0.05, 0.02, 0.02], [-0.02, 1.07, 0.075], P.emissiveCyan),
+    box([0.03, 1.0, 0.1], [-0.235, 0.7, 0.06], P.metalDark),
+    box([0.03, 1.0, 0.1], [0.235, 0.7, 0.06], P.metalDark),
+    box([0.46, 1.02, 0.018], [0, 0.7, 0.135], P.glass),
+    box([0.04, 0.12, 0.03], [0.19, 0.7, 0.155], P.metal),
+    cylinder(0.012, 0.012, 0.09, [0.245, 0.45, 0.11], P.metal, [0, 0, 0], 6),
+    cylinder(0.012, 0.012, 0.09, [0.245, 0.9, 0.11], P.metal, [0, 0, 0], 6),
+    box([0.18, 0.05, 0.012], [0.13, 0.84, 0.15], P.ivory),
     cylinder(0.045, 0.045, 0.34, [-0.16, 1.48, -0.08], P.metal, [0, 0, 0], 8),
     cylinder(0.025, 0.025, 0.16, [-0.16, 1.72, -0.08], P.brass, [0, 0, 0], 8),
-    cylinder(0.055, 0.055, 0.12, [0.12, 0.18, 0.26], P.metalDark, [Math.PI / 2, 0, 0], 8),
-    cylinder(0.055, 0.055, 0.12, [-0.12, 0.18, 0.26], P.metalDark, [Math.PI / 2, 0, 0], 8),
-    box([0.28, 0.025, 0.02], [0, 0.42, 0.245], P.metalDark),
-    box([0.28, 0.025, 0.02], [0, 0.49, 0.245], P.metalDark),
-    box([0.28, 0.025, 0.02], [0, 0.56, 0.245], P.metalDark),
-    box([0.28, 0.025, 0.02], [0, 0.63, 0.245], P.metalDark),
-    box([0.012, 0.02, 0.3], [-0.262, 0.5, 0], P.panel),
-    box([0.012, 0.02, 0.3], [-0.262, 0.58, 0], P.panel),
-    box([0.012, 0.02, 0.3], [-0.262, 0.66, 0], P.panel),
-    box([0.012, 0.02, 0.3], [0.262, 0.5, 0], P.panel),
-    box([0.012, 0.02, 0.3], [0.262, 0.58, 0], P.panel),
-    box([0.012, 0.02, 0.3], [0.262, 0.66, 0], P.panel),
-    cylinder(0.012, 0.012, 0.09, [0.245, 0.45, 0.242], P.metal, [0, 0, 0], 6),
-    cylinder(0.012, 0.012, 0.09, [0.245, 0.9, 0.242], P.metal, [0, 0, 0], 6),
-    box([0.18, 0.05, 0.012], [0.13, 0.84, 0.256], P.ivory),
-    cylinder(0.04, 0.05, 0.06, [0.12, 0.08, 0.24], P.metalDark, [Math.PI / 2, 0, 0], 8),
-    cylinder(0.04, 0.05, 0.06, [-0.12, 0.08, 0.24], P.metalDark, [Math.PI / 2, 0, 0], 8),
+    cylinder(0.04, 0.05, 0.06, [0.12, 0.08, 0.2], P.metalDark, [Math.PI / 2, 0, 0], 8),
+    cylinder(0.04, 0.05, 0.06, [-0.12, 0.08, 0.2], P.metalDark, [Math.PI / 2, 0, 0], 8),
+    box([0.012, 0.02, 0.3], [-0.262, 0.5, -0.05], P.panel),
+    box([0.012, 0.02, 0.3], [-0.262, 0.58, -0.05], P.panel),
+    box([0.012, 0.02, 0.3], [-0.262, 0.66, -0.05], P.panel),
+    box([0.012, 0.02, 0.3], [0.262, 0.5, -0.05], P.panel),
+    box([0.012, 0.02, 0.3], [0.262, 0.58, -0.05], P.panel),
+    box([0.012, 0.02, 0.3], [0.262, 0.66, -0.05], P.panel),
     box([0.2, 0.06, 0.16], [-0.1, 1.3, -0.04], P.metalDark),
     cylinder(0.02, 0.02, 0.9, [-0.2, 0.9, -0.22], P.cable, [0.1, 0, 0], 6),
     cylinder(0.035, 0.045, 0.05, [-0.24, 0.025, -0.16], P.metalDark, [0, 0, 0], 8),
-    cylinder(0.035, 0.045, 0.05, [0.24, 0.025, -0.16], P.metalDark, [0, 0, 0], 8)
+    cylinder(0.035, 0.045, 0.05, [0.24, 0.025, -0.16], P.metalDark, [0, 0, 0], 8),
+    cylinder(0.035, 0.045, 0.06, [0.16, 1.31, -0.04], P.ceramic, [0, 0, 0], 10)
   ], 'body');
   group.add(body);
   addStatusLight(group, [-0.16, 1.82, -0.08], 0.8);
@@ -576,7 +602,67 @@ function createFactoryEnvironment(definition) {
     parts.push(torus(0.27, 0.028, [x, 4.35, -10.7], P.metal, [0, Math.PI / 2, 0], 16));
   }
 
-  group.add(createModelMesh(parts, 'factory-floor'), createModelMesh(fixtureParts, 'factory-fixtures'));
+  // human-scale props: stairs, extinguisher cabinets, HMI stands, carts, reels, bollards
+  for (let step = 0; step < 10; step += 1) {
+    fixtureParts.push(box(
+      [1.0, 0.05, 0.34],
+      [-17.4, 2.5 - step * 0.25, -10.75 + step * 0.35],
+      P.metalDark
+    ));
+  }
+  fixtureParts.push(
+    box([0.05, 0.05, 4.0], [-17.95, 1.35, -9.1], P.metal, [0.6, 0, 0]),
+    box([0.05, 0.05, 4.0], [-16.85, 1.35, -9.1], P.metal, [0.6, 0, 0]),
+    box([0.06, 2.7, 0.06], [-17.4, 1.35, -7.2], P.metalDark)
+  );
+  for (const x of [-13, -6.5, 0, 6.5, 13]) {
+    fixtureParts.push(
+      box([0.36, 0.56, 0.12], [x, 1.15, -12.95], P.warning),
+      box([0.26, 0.42, 0.02], [x, 1.15, -12.88], P.panel),
+      cylinder(0.03, 0.03, 0.1, [x, 0.78, -12.9], P.metalDark, [0, 0, 0], 8)
+    );
+  }
+  for (const [x, z] of [[-12, -2.9], [0, -2.9], [12, -2.9]]) {
+    fixtureParts.push(
+      cylinder(0.05, 0.07, 1.05, [x, 0.52, z], P.metalDark, [0, 0, 0], 8),
+      cylinder(0.16, 0.2, 0.05, [x, 0.03, z], P.metal, [0, 0, 0], 10),
+      box([0.46, 0.3, 0.05], [x, 1.12, z], P.ivory, [-0.35, 0, 0]),
+      box([0.36, 0.2, 0.02], [x, 1.13, z + 0.03], P.panel, [-0.35, 0, 0]),
+      box([0.04, 0.02, 0.02], [x + 0.12, 1.0, z + 0.05], P.emissiveCyan)
+    );
+  }
+  for (const [x, z] of [[-6.2, -2.6], [5.6, 2.2]]) {
+    fixtureParts.push(
+      cbox([0.72, 0.42, 0.46], [x, 0.46, z], P.ivory, [0, 0, 0], 0.02),
+      box([0.76, 0.04, 0.5], [x, 0.7, z], P.metal),
+      box([0.04, 0.36, 0.04], [x + 0.34, 0.86, z], P.metalDark),
+      box([0.04, 0.04, 0.44], [x + 0.34, 1.02, z], P.metalDark),
+      cylinder(0.06, 0.06, 0.05, [x - 0.26, 0.06, z + 0.16], P.rubber, [Math.PI / 2, 0, 0], 8),
+      cylinder(0.06, 0.06, 0.05, [x + 0.26, 0.06, z + 0.16], P.rubber, [Math.PI / 2, 0, 0], 8),
+      cylinder(0.06, 0.06, 0.05, [x - 0.26, 0.06, z - 0.16], P.rubber, [Math.PI / 2, 0, 0], 8),
+      cylinder(0.06, 0.06, 0.05, [x + 0.26, 0.06, z - 0.16], P.rubber, [Math.PI / 2, 0, 0], 8)
+    );
+  }
+  for (const [x, z] of [[15.8, -9.6], [-16.2, 9.4]]) {
+    fixtureParts.push(
+      cylinder(0.42, 0.42, 0.5, [x, 0.46, z], P.cable, [0, 0, Math.PI / 2], 14),
+      cylinder(0.56, 0.56, 0.05, [x - 0.27, 0.46, z], P.metalDark, [0, 0, Math.PI / 2], 16),
+      cylinder(0.56, 0.56, 0.05, [x + 0.27, 0.46, z], P.metalDark, [0, 0, Math.PI / 2], 16)
+    );
+  }
+  for (const x of [-15.6, 15.6]) {
+    for (const z of [2.6, 4.4]) {
+      fixtureParts.push(
+        cylinder(0.09, 0.09, 0.9, [x, 0.45, z], P.warning, [0, 0, 0], 10),
+        cylinder(0.11, 0.11, 0.04, [x, 0.9, z], P.metalDark, [0, 0, 0], 10)
+      );
+    }
+  }
+
+  group.add(
+    createModelMesh(parts, 'factory-floor', { roughness: 0.46, metalness: 0.12, envMapIntensity: 0.75, flatShading: false }),
+    createModelMesh(fixtureParts, 'factory-fixtures')
+  );
   group.add(createConveyor());
   const grid = new THREE.GridHelper(40, 40, 0x2a4a47, 0x18302f);
   grid.name = 'factory-grid';
@@ -959,6 +1045,17 @@ export function buildIIoTScene(context, definition = context.definition) {
   if (robotJointRings) root.add(robotJointRings.mesh);
   const conveyorLightFlow = createConveyorLightFlow();
   environment.add(conveyorLightFlow);
+  const shafts = new THREE.Group();
+  shafts.name = 'light-shafts';
+  for (const x of [-12, 0, 12]) {
+    for (const z of [-9, 3]) {
+      const shaft = createLightShaft({ radiusTop: 0.6, radiusBottom: 2.6, height: 5, opacity: 0.032 });
+      shaft.position.set(x, 5.12, z);
+      shafts.add(shaft);
+    }
+  }
+  environment.add(shafts);
+  environment.add(createAccentLight({ color: 0xffb070, intensity: 14, distance: 22, position: [0, 2.2, 3.4] }));
   const { mesh: statusLights, bindings: lightBindings } = createStatusLights(root, definition, assetObjects);
 
   const defaultStateTarget = definition.scene.assets.find((asset) => asset.role === 'cm' && assetObjects.has(asset.id))

@@ -123,8 +123,8 @@ export function buildTopology(definition, options = {}) {
 }
 
 /** Static health snapshot for a node, before per-frame modulation. */
-export function baseNodeHealth(node) {
-  const statePenalty = { normal: 0, degraded: 26, compensating: 14, malicious: 42, isolated: 58 }[node.state] ?? 0;
+export function baseNodeHealth(node, state = node.state) {
+  const statePenalty = { normal: 0, degraded: 26, compensating: 14, malicious: 42, isolated: 58 }[state] ?? 0;
   const linkPenalty = clamp((92 - node.linkQuality) * 0.9, 0, 34);
   const thermalPenalty = clamp((node.temperature - 30) * 1.6, 0, 10);
   const drift = Math.abs(Number(node.asset?.drift) || 0);
@@ -172,8 +172,7 @@ export function edgeStatusFor(edge, quality, time, options = {}) {
 export function nodeHealthAt(node, runtimeState, time) {
   const seed = hashString(node.id);
   const wave = Math.sin(time * 0.4 + (seed % 360) / 57) * 1.6;
-  const effective = { ...node, state: runtimeState || node.state };
-  return clamp(Math.round(baseNodeHealth(effective) + wave), 2, 100);
+  return clamp(Math.round(baseNodeHealth(node, runtimeState || node.state) + wave), 2, 100);
 }
 
 /** Breadth-first neighborhood around a node, both directions. */
